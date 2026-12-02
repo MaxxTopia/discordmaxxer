@@ -11,9 +11,9 @@ import {
     app,
     BrowserWindow,
     clipboard,
-    ClipboardItem,
     dialog,
     IpcMainInvokeEvent,
+    nativeImage,
     RelaunchOptions,
     session,
     shell
@@ -206,13 +206,12 @@ function escapeHtmlAttr(s: string) {
         .replaceAll(">", "&gt;");
 }
 
-handle(IpcEvents.CLIPBOARD_COPY_IMAGE, async (_, buf: ArrayBuffer, src: string) => {
-    await clipboard.write([
-        new ClipboardItem({
-            "text/html": `<img src="${escapeHtmlAttr(src)}">`,
-            "image/png": new Blob([buf], { type: "image/png" })
-        })
-    ]);
+handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer, src: string) => {
+    clipboard.write({
+        html: `<img src="${escapeHtmlAttr(src)}">`,
+        image: nativeImage.createFromBuffer(Buffer.from(buf)),
+        text: src
+    });
 });
 
 function openDebugPage(page: string) {

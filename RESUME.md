@@ -1,5 +1,47 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-02 — v0.7.163 foreground smoothness and Tournament Mode screenshare release
+
+- **Scope**: investigate the user's main-PC comparison: foreground cursor/UI lag
+  and elevated normal-mode CPU, while preserving the already-good minimized
+  behavior; also repair screenshare startup while Tournament Mode is enabled.
+- **Recovered state**: the clean isolated worktree is
+  `C:\Users\Diggy\projects\discordmaxxer-perf-share-20261202`, branch
+  `codex/perf-smooth-share-20261202`, based on `origin/main` at `a33d41a`
+  (published v0.7.162). The canonical checkout at
+  `C:\Users\Diggy\projects\discordmaxxer` is dirty and remains untouched.
+- **Evidence so far**: minimized normal mode reaching approximately 0% CPU
+  indicates Chromium's idle/background throttling is working. Tournament Mode
+  currently suppresses custom visual work and custom cursor updates, which is
+  consistent with smoother pointer movement. The main-process performance
+  bridge only treats voice-channel activity as media-protected, so an active
+  screenshare can still leave the renderer/GPU deprioritized and background
+  throttled.
+- **Implemented changes**: custom cursor writes are coalesced to one
+  `requestAnimationFrame` paint per frame; active display-capture tracks now
+  raise a media-protected signal through preload/main IPC; normal priority and
+  renderer scheduling are restored for the lifetime of a live share, then
+  Tournament scheduling returns after the last track ends. Tier-name glow
+  animation is also paused for offscreen tagged rows without removing their
+  badges, rings, or colors.
+- **Release blockers cleared**: fixed the four upstream API type errors in the
+  Electron clipboard handler, User Assets toast call, and Vencord text
+  compatibility imports. The clipboard fix keeps PNG data, HTML, and a text
+  fallback together instead of using the browser-only `ClipboardItem` API.
+- **Verification**: `pnpm testTypes` now passes; `pnpm build` passed; overlay
+  compilation with the pinned Vencord source passed; the artifact verifier
+  passed when pointed at that pinned source; formatting, lint, and
+  `git diff --check` passed; a fake display-track lifecycle test passed
+  (`true -> false`). Version `0.7.163` and its release notes are prepared.
+- **Verification boundary**: source/build checks prove the wiring and staged
+  artifact integrity; a real Tournament Mode screenshare received by a friend,
+  foreground pointer smoothness, and before/after CPU measurements remain
+  human/device acceptance gates. Commit, push, tag, publication, and clean
+  release-workflow verification are still pending at this checkpoint.
+- **Next action**: rerun the full documented ship gates, package the candidate,
+  push main and tag `v0.7.163`, then verify the public installer, updater
+  manifest, and GitHub Actions result before handing Diggy the test steps.
+
 ## 2026-11-26 — v0.7.162 published and verified
 
 - **Published source**: commit `54c58e7` is on `origin/main`; annotated tag

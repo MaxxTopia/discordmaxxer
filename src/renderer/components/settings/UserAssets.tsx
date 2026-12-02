@@ -58,7 +58,7 @@ function Asset({ asset }: { asset: UserAssetType }) {
                 settings.splashPixelated = false;
             }
         } else if (res === "failed") {
-            showToast({ text: "Something went wrong. Please try again" });
+            showToast("Something went wrong. Please try again");
         }
     };
 

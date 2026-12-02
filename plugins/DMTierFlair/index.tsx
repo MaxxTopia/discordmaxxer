@@ -31,7 +31,13 @@ import { createAndAppendStyle } from "@utils/css";
 import definePlugin, { OptionType, StartAt } from "@utils/types";
 import { UserStore } from "@webpack/common";
 
-import { getRosterFounderNumber, getRosterStatus, getRosterTier, onRosterChange, refreshRoster } from "../_dm-shared/roster";
+import {
+    getRosterFounderNumber,
+    getRosterStatus,
+    getRosterTier,
+    onRosterChange,
+    refreshRoster
+} from "../_dm-shared/roster";
 import { getMyTier, Tier, TIER_LABELS } from "../_dm-shared/vip";
 
 // Hypixel-inspired tier colors. MAXXER++ uses a softer champagne gold with a
@@ -128,16 +134,19 @@ function makeMaxxerPlusPlusBadgeSvg(animated: boolean, finish: string): string {
     // The badge is an ordinary data-URL image so it works in the same native
     // profile-badge slot as Founder badges. Features a minted metallic coin with
     // a dual-tone outer bevel, embossed geometric ++ emblem, and a smooth diagonal light sweep.
-    const palettes: Record<string, {
-        light: string;
-        mid: string;
-        deep: string;
-        shine: string;
-        strokeLight: string;
-        strokeDark: string;
-        text: string;
-        shadow: string;
-    }> = {
+    const palettes: Record<
+        string,
+        {
+            light: string;
+            mid: string;
+            deep: string;
+            shine: string;
+            strokeLight: string;
+            strokeDark: string;
+            text: string;
+            shadow: string;
+        }
+    > = {
         gold: {
             light: "#FFF9DE",
             mid: "#FAD978",
@@ -277,7 +286,8 @@ function BadgeFinishPreview() {
                 MAXXER++ badge finish previews
             </div>
             <div style={{ color: "#aeb5c7", fontSize: "12px", lineHeight: 1.35, marginBottom: "10px" }}>
-                Pick a finish above. The selected option is outlined here, and the same badge appears in eligible profile popouts.
+                Pick a finish above. The selected option is outlined here, and the same badge appears in eligible
+                profile popouts.
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                 {BADGE_FINISH_OPTIONS.map(finish => {
@@ -327,7 +337,9 @@ function BadgeFinishPreview() {
                                 style={{ width: "52px", height: "52px", display: "block", margin: "0 auto 6px" }}
                             />
                             <div style={{ color: "#e7eaf2", fontSize: "12px", fontWeight: 700 }}>{finish.label}</div>
-                            <div style={{ color: selected ? "#55FFFF" : "#9299aa", fontSize: "11px", marginTop: "3px" }}>
+                            <div
+                                style={{ color: selected ? "#55FFFF" : "#9299aa", fontSize: "11px", marginTop: "3px" }}
+                            >
                                 {selected ? "Selected" : finish.description}
                             </div>
                         </div>
@@ -340,14 +352,17 @@ function BadgeFinishPreview() {
 
 let style: HTMLStyleElement | null = null;
 let observer: MutationObserver | null = null;
+let tierVisibilityObserver: IntersectionObserver | null = null;
 let rescanTimer: ReturnType<typeof setInterval> | null = null;
 let tierFlairStarted = false;
 let visibilityHandler: (() => void) | null = null;
 let tournamentModeHandler: (() => void) | null = null;
 
 function tournamentModeActive(): boolean {
-    return document.documentElement?.hasAttribute("data-dm-tournament-mode") === true
-        || (globalThis as any).__dmTournamentModeActive === true;
+    return (
+        document.documentElement?.hasAttribute("data-dm-tournament-mode") === true ||
+        (globalThis as any).__dmTournamentModeActive === true
+    );
 }
 
 function syncTierFlairStyle() {
@@ -355,11 +370,15 @@ function syncTierFlairStyle() {
 }
 
 function clearTierFlairTags() {
-    document.querySelectorAll<HTMLElement>("[data-dm-tier], [data-dm-founder], [data-dm-tier-for]").forEach(el => {
-        el.removeAttribute("data-dm-tier");
-        el.removeAttribute("data-dm-founder");
-        delete el.dataset.dmTierFor;
-    });
+    document
+        .querySelectorAll<HTMLElement>("[data-dm-tier], [data-dm-founder], [data-dm-tier-for], [data-dm-tier-visible]")
+        .forEach(el => {
+            tierVisibilityObserver?.unobserve(el);
+            el.removeAttribute("data-dm-tier-visible");
+            el.removeAttribute("data-dm-tier");
+            el.removeAttribute("data-dm-founder");
+            delete el.dataset.dmTierFor;
+        });
 }
 
 function buildCss() {
@@ -377,7 +396,7 @@ function buildCss() {
     };
     const badgeGlow = badgeGlows[currentFinish] ?? badgeGlows.gold;
 
-    const ringRule = (tier: Tier, c: typeof COLORS[Tier.MAXXER]) =>
+    const ringRule = (tier: Tier, c: (typeof COLORS)[Tier.MAXXER]) =>
         showRing
             ? `
         /* Avatar tier ring — target ONLY the foreignObject SVG element that
@@ -396,7 +415,7 @@ function buildCss() {
     `
             : "";
 
-    const nameRule = (tier: Tier, c: typeof COLORS[Tier.MAXXER]) =>
+    const nameRule = (tier: Tier, c: (typeof COLORS)[Tier.MAXXER]) =>
         showNameTint
             ? `
         [data-dm-tier="${TIER_LABELS[tier]}"] [class*="username"],
@@ -409,7 +428,7 @@ function buildCss() {
     `
             : "";
 
-    const bannerRule = (tier: Tier, c: typeof COLORS[Tier.MAXXER]) =>
+    const bannerRule = (tier: Tier, c: (typeof COLORS)[Tier.MAXXER]) =>
         showBanner
             ? `
         /* Profile popout banner stripe — full-width tier color across the
@@ -449,6 +468,13 @@ function buildCss() {
         ${nameRule(Tier.MAXXER_PLUS, COLORS[Tier.MAXXER_PLUS])}
         ${nameRule(Tier.MAXXER_PLUS_PLUS, COLORS[Tier.MAXXER_PLUS_PLUS])}
 
+        /* Preserve tier colors and rings, but stop the optional text glow
+           animation when the tagged row cannot contribute visible pixels. */
+        [data-dm-tier]:not([data-dm-tier-visible="true"]) [class*="username"],
+        [data-dm-tier]:not([data-dm-tier-visible="true"]) [class*="name"] {
+            animation-play-state: paused !important;
+        }
+
         /* Popout banner stripes */
         ${bannerRule(Tier.MAXXER, COLORS[Tier.MAXXER])}
         ${bannerRule(Tier.MAXXER_PLUS, COLORS[Tier.MAXXER_PLUS])}
@@ -481,7 +507,9 @@ function buildCss() {
            context so we don't double-paint the existing member-list tint.
            Selector value uses TIER_LABELS so it stays in sync with the
            data-dm-tier attribute the DOM observer sets (= "MAXXER++"). */
-        ${showVoiceColor ? `
+        ${
+            showVoiceColor
+                ? `
         [class*="voiceUser"][data-dm-tier="${TIER_LABELS[Tier.MAXXER_PLUS_PLUS]}"] [class*="name"],
         [class*="voiceUser"][data-dm-tier="${TIER_LABELS[Tier.MAXXER_PLUS_PLUS]}"] [class*="username"],
         [class*="voiceUser"] [data-dm-tier="${TIER_LABELS[Tier.MAXXER_PLUS_PLUS]}"] [class*="name"],
@@ -490,7 +518,9 @@ function buildCss() {
             text-shadow: 0 0 6px ${COLORS[Tier.MAXXER_PLUS_PLUS].glow};
             ${animateMaxxerPP ? "animation: dm-shimmer-gold 2.8s ease-in-out infinite;" : ""}
         }
-        ` : ""}
+        `
+                : ""
+        }
 
         /* About credit — MAXXER++ only. Injects a "Discordmaxxer ++ supporter"
            line in the bio area of MAXXER++ users' profile popouts. Visible to
@@ -498,7 +528,9 @@ function buildCss() {
            account mutation — pure client-side decoration, gated by roster.
            Selector value uses TIER_LABELS to match the data-dm-tier value
            the DOM observer sets (= "MAXXER++"). */
-        ${showAboutCredit ? `
+        ${
+            showAboutCredit
+                ? `
         [class*="userPopout"]:has([data-dm-tier="${TIER_LABELS[Tier.MAXXER_PLUS_PLUS]}"]) [class*="bio"]::after,
         [class*="userProfile"]:has([data-dm-tier="${TIER_LABELS[Tier.MAXXER_PLUS_PLUS]}"]) [class*="bio"]::after,
         [class*="userPopout"]:has([data-dm-tier="${TIER_LABELS[Tier.MAXXER_PLUS_PLUS]}"]) [class*="userInfoSection"]:first-of-type::after {
@@ -516,7 +548,9 @@ function buildCss() {
             text-shadow: 0 0 6px ${COLORS[Tier.MAXXER_PLUS_PLUS].glow};
             border-left: 2px solid ${COLORS[Tier.MAXXER_PLUS_PLUS].ring};
         }
-        ` : ""}
+        `
+                : ""
+        }
     `;
 }
 
@@ -537,11 +571,16 @@ function tagElement(el: Element) {
     const rosterStamp = String(getRosterStatus().fetchedAt ?? 0);
     const wantTag = userId ? `${userId}:${rosterStamp}` : "";
     const taggedFor = node.dataset?.dmTierFor ?? "";
-    if (taggedFor === wantTag) return;
+    if (taggedFor === wantTag) {
+        if (node.hasAttribute("data-dm-tier")) tierVisibilityObserver?.observe(node);
+        return;
+    }
 
     // Reset any prior user's tagging before applying the new one (or none).
     el.removeAttribute("data-dm-tier");
     el.removeAttribute("data-dm-founder");
+    el.removeAttribute("data-dm-tier-visible");
+    tierVisibilityObserver?.unobserve(node);
 
     if (!userId) {
         if (node.dataset) delete node.dataset.dmTierFor;
@@ -552,6 +591,7 @@ function tagElement(el: Element) {
     const tier = getDisplayTier(userId);
     if (tier > Tier.FREE) {
         el.setAttribute("data-dm-tier", TIER_LABELS[tier]);
+        tierVisibilityObserver?.observe(node);
     }
 
     const founderN = getRosterFounderNumber(userId);
@@ -570,6 +610,27 @@ function scanRoot(root: ParentNode = document) {
 
 function startObserver() {
     if (observer) return;
+
+    if (!tierVisibilityObserver && typeof IntersectionObserver === "function") {
+        tierVisibilityObserver = new IntersectionObserver(
+            entries => {
+                for (const entry of entries) {
+                    const target = entry.target as HTMLElement;
+                    if (!target.hasAttribute("data-dm-tier")) {
+                        target.removeAttribute("data-dm-tier-visible");
+                        tierVisibilityObserver?.unobserve(target);
+                        continue;
+                    }
+                    target.setAttribute(
+                        "data-dm-tier-visible",
+                        entry.isIntersecting && entry.intersectionRatio > 0 ? "true" : "false"
+                    );
+                }
+            },
+            { threshold: 0 }
+        );
+    }
+
     observer = new MutationObserver(mutations => {
         try {
             if (document.hidden || tournamentModeActive()) return;
@@ -597,6 +658,7 @@ function startObserver() {
 
     const pauseTierFlairWork = (suspendVisuals = false) => {
         observer?.disconnect();
+        tierVisibilityObserver?.disconnect();
         if (rescanTimer) {
             clearInterval(rescanTimer);
             rescanTimer = null;
@@ -683,6 +745,8 @@ function stopObserver() {
     }
     observer?.disconnect();
     observer = null;
+    tierVisibilityObserver?.disconnect();
+    tierVisibilityObserver = null;
     if (rescanTimer) {
         clearInterval(rescanTimer);
         rescanTimer = null;
@@ -693,25 +757,29 @@ function stopObserver() {
 const settings = definePluginSettings({
     avatarRing: {
         type: OptionType.BOOLEAN,
-        description: "Avatar tier ring — 1px colored outline around PFPs of Discordmaxxer users you can see in the roster.",
+        description:
+            "Avatar tier ring — 1px colored outline around PFPs of Discordmaxxer users you can see in the roster.",
         default: true,
-         onChange: syncTierFlairStyle
+        onChange: syncTierFlairStyle
     },
     nameTint: {
         type: OptionType.BOOLEAN,
-        description: "Member list name tint with glow-glimmer — names of MAXXER+ users pulse aqua, MAXXER++ shimmer champagne.",
+        description:
+            "Member list name tint with glow-glimmer — names of MAXXER+ users pulse aqua, MAXXER++ shimmer champagne.",
         default: true,
-         onChange: syncTierFlairStyle
+        onChange: syncTierFlairStyle
     },
     popoutBanner: {
         type: OptionType.BOOLEAN,
-        description: "Profile popout banner stripe — 4px tier-color stripe across the top of the popout when you open a tagged user's profile.",
+        description:
+            "Profile popout banner stripe — 4px tier-color stripe across the top of the popout when you open a tagged user's profile.",
         default: true,
-         onChange: syncTierFlairStyle
+        onChange: syncTierFlairStyle
     },
     animatedBadgePlusPlus: {
         type: OptionType.BOOLEAN,
-        description: "Animate the MAXXER++ tier badge and name tint with a champagne→wine light sweep. Disable if it's distracting.",
+        description:
+            "Animate the MAXXER++ tier badge and name tint with a champagne→wine light sweep. Disable if it's distracting.",
         default: true,
         onChange: () => {
             syncTierFlairStyle();
@@ -723,7 +791,8 @@ const settings = definePluginSettings({
     },
     badgeFinish: {
         type: OptionType.SELECT,
-        description: "MAXXER++ only — choose the finish of your profile badge: Champagne Sweep, Sunset Ember, or Aurora Ice.",
+        description:
+            "MAXXER++ only — choose the finish of your profile badge: Champagne Sweep, Sunset Ember, or Aurora Ice.",
         default: "gold",
         options: [
             { label: "Champagne Sweep", value: "gold", default: true },
@@ -745,13 +814,15 @@ const settings = definePluginSettings({
     },
     voiceColor: {
         type: OptionType.BOOLEAN,
-        description: "Voice channel name color (MAXXER++ only) — champagne tint on MAXXER++ users while in voice channels.",
+        description:
+            "Voice channel name color (MAXXER++ only) — champagne tint on MAXXER++ users while in voice channels.",
         default: true,
         onChange: syncTierFlairStyle
     },
     aboutCredit: {
         type: OptionType.BOOLEAN,
-        description: "About credit (MAXXER++ only) — adds a 'Discordmaxxer++ supporter' strip in MAXXER++ users' profile popouts.",
+        description:
+            "About credit (MAXXER++ only) — adds a 'Discordmaxxer++ supporter' strip in MAXXER++ users' profile popouts.",
         default: true,
         onChange: syncTierFlairStyle
     },

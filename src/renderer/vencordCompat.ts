@@ -13,9 +13,9 @@
  * that type-only deprecation boundary here.
  */
 
-import { Heading, Text } from "@vencord/types/components";
+import { Heading } from "@vencord/types/components";
 import * as LegacyUtils from "@vencord/types/utils";
-import { showToast } from "@vencord/types/webpack/common";
+import { showToast, Text } from "@vencord/types/webpack/common";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 
 type LegacyComponentProps = {

@@ -157,7 +157,12 @@ export const VesktopNative = {
         // can keep the renderer + GPU at full priority during calls/streaming
         // (Opus voice encode/decode runs in the renderer) while still throttling
         // them when solo.
-        setVoiceActive: (active: boolean) => invoke<{ reapplied: boolean }>(IpcEvents.DM_SET_VOICE_ACTIVE, active)
+        setVoiceActive: (active: boolean) => invoke<{ reapplied: boolean }>(IpcEvents.DM_SET_VOICE_ACTIVE, active),
+        // Screen sharing can run without a voice-channel transition. Keep the
+        // renderer/GPU at normal priority for the lifetime of an active display
+        // capture so Tournament Mode does not starve the share before Discord
+        // finishes negotiating it.
+        setMediaActive: (active: boolean) => invoke<{ reapplied: boolean }>(IpcEvents.DM_SET_MEDIA_ACTIVE, active)
     },
     hwid: {
         get: () => invoke<{ ok: boolean; hwid?: string; error?: string }>(IpcEvents.DM_GET_HWID)

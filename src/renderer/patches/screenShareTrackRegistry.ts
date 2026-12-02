@@ -7,6 +7,30 @@
 const screenShareTrackIds = new Set<string>();
 const screenShareTracks = new Map<string, MediaStreamTrack>();
 const DISPLAY_SURFACES = new Set(["application", "browser", "monitor", "window"]);
+let mediaActiveReported: boolean | null = null;
+
+function reportScreenShareActivity(active: boolean) {
+    if (mediaActiveReported === active) return;
+    mediaActiveReported = active;
+
+    try {
+        const result = (globalThis as any).VesktopNative?.performanceMode?.setMediaActive?.(active);
+        if (result && typeof result.catch === "function") {
+            void result.catch(() => {
+                // A renderer reload can race the IPC call. Allow the next
+                // lifecycle event to retry rather than pinning the old state.
+                if (mediaActiveReported === active) mediaActiveReported = null;
+            });
+        }
+    } catch {
+        mediaActiveReported = null;
+    }
+}
+
+function syncScreenShareActivity() {
+    const active = Array.from(screenShareTracks.values()).some(track => track.readyState === "live");
+    reportScreenShareActivity(active);
+}
 
 /** Mark the video tracks returned by getDisplayMedia before Discord adds them
  * to its sender. This lets diagnostics distinguish a screenshare from the
@@ -22,10 +46,28 @@ export function registerScreenShareVideoTracks(stream: MediaStream) {
             () => {
                 screenShareTrackIds.delete(track.id);
                 screenShareTracks.delete(track.id);
+                syncScreenShareActivity();
             },
             { once: true }
         );
     }
+
+    // Some capture implementations end the stream before every track emits
+    // its event, or leave readyState stale while the stream is becoming
+    // inactive. Remove this stream's tracks explicitly so the main-process
+    // priority policy is always reversible.
+    stream.addEventListener(
+        "inactive",
+        () => {
+            for (const track of stream.getVideoTracks()) {
+                screenShareTrackIds.delete(track.id);
+                screenShareTracks.delete(track.id);
+            }
+            syncScreenShareActivity();
+        },
+        { once: true }
+    );
+    syncScreenShareActivity();
 }
 
 /**

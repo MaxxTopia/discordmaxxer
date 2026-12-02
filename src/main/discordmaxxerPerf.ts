@@ -87,6 +87,11 @@ const state: PerfState = {
 // the renderer + GPU at NORMAL priority so voice/stream encode isn't starved.
 let voiceActive = false;
 
+// Screen sharing can be started from a DM or an already-open call without a
+// new voice-channel transition. The renderer reports the actual display-track
+// lifetime separately so Tournament Mode protects capture even in that path.
+let mediaActive = false;
+
 export function isVoiceActive(): boolean {
     return voiceActive;
 }
@@ -103,14 +108,14 @@ function setAllRendererFrameRates(fps: number) {
     }
 }
 
-// The target priority for a single process given the current perf + voice state.
+// The target priority for a single process given the current perf + media state.
 function priorityTargetFor(type: string, name: string, serviceName: string): number {
     // AUDIO INTEGRITY GUARANTEE:
     // A call or stream keeps every core process at NORMAL. This is deliberately
     // conservative because WebRTC Opus decode, NetEq jitter buffers, and HW
     // screenshare encode can run inside the renderer/GPU, not only in a named
     // utility process.
-    if (!state.on || !state.lowerProcessPriority || voiceActive) return PRIORITY_NORMAL;
+    if (!state.on || !state.lowerProcessPriority || voiceActive || mediaActive) return PRIORITY_NORMAL;
 
     const kind = String(type ?? "")
         .trim()
@@ -178,7 +183,7 @@ function applyBackgroundThrottling(): boolean {
     for (const win of BrowserWindow.getAllWindows()) {
         if (win.isDestroyed()) continue;
         try {
-            win.webContents.setBackgroundThrottling(!voiceActive);
+            win.webContents.setBackgroundThrottling(!(voiceActive || mediaActive));
             changed = true;
         } catch {
             // A renderer can disappear during reload; the next voice/window
@@ -242,7 +247,7 @@ handle(IpcEvents.DM_SET_PERFORMANCE_MODE, (_e, on: boolean, rawOptions?: Partial
     const arRpcDisabled = syncArRpcPolicy(on);
 
     console.log(
-        `[Discordmaxxer] PerfMode ${on ? "ON" : "OFF"} — priority=${priorityChanged} lowerPriority=${state.lowerProcessPriority} voiceActive=${voiceActive} arRpc=${arRpcDisabled} capFrameRate=${state.capFrameRate}`
+        `[Discordmaxxer] PerfMode ${on ? "ON" : "OFF"} — priority=${priorityChanged} lowerPriority=${state.lowerProcessPriority} voiceActive=${voiceActive} mediaActive=${mediaActive} arRpc=${arRpcDisabled} capFrameRate=${state.capFrameRate}`
     );
 
     // frameRateLimited is intentionally always false: the cap is a no-op on
@@ -264,6 +269,23 @@ handle(IpcEvents.DM_SET_VOICE_ACTIVE, (_e, active: boolean) => {
 
     const reapplied = state.on ? applyProcessPriorities() : false;
     if (reapplied) console.log(`[Discordmaxxer] voiceActive=${voiceActive} — re-balanced priorities`);
+    return { reapplied };
+});
+
+// Renderer reports the actual display-capture lifetime. Unlike voice state,
+// this also covers a screen share started from a DM or an existing call.
+handle(IpcEvents.DM_SET_MEDIA_ACTIVE, (_e, active: boolean) => {
+    const next = !!active;
+    if (next === mediaActive) return { reapplied: false };
+    mediaActive = next;
+
+    // Do not background-throttle an active capture, even if the user is not in
+    // a voice channel. When the last display track ends, restore normal idle
+    // throttling so minimized Discordmaxxer keeps its low-CPU behavior.
+    applyBackgroundThrottling();
+
+    const reapplied = state.on ? applyProcessPriorities() : false;
+    if (reapplied) console.log(`[Discordmaxxer] mediaActive=${mediaActive} — re-balanced priorities`);
     return { reapplied };
 });
 

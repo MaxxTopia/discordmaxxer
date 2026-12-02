@@ -32,11 +32,11 @@ type CursorSkin = "sharingan" | "rinnegan" | "rasengan" | "chidori" | "dragonswo
 // promise of "5 cursor skins" in the marquee perk.
 const SKIN_TIER: Record<CursorSkin, Tier> = {
     dragonsword: Tier.FREE,
-    sharingan:   Tier.MAXXER,
-    rinnegan:    Tier.MAXXER,
-    rasengan:    Tier.MAXXER,
-    chidori:     Tier.MAXXER,
-    stiiizy:     Tier.MAXXER
+    sharingan: Tier.MAXXER,
+    rinnegan: Tier.MAXXER,
+    rasengan: Tier.MAXXER,
+    chidori: Tier.MAXXER,
+    stiiizy: Tier.MAXXER
 };
 
 const FREE_FALLBACK: CursorSkin | "off" = "off";
@@ -283,7 +283,7 @@ let cursorEl: HTMLDivElement | null = null;
 let smokeContainer: HTMLDivElement | null = null;
 let style: HTMLStyleElement;
 let mousemoveHandler: ((e: MouseEvent) => void) | null = null;
-let mouseRafId = 0;
+let mouseRafId: number | null = null;
 let fullscreenHandler: (() => void) | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let blurHandler: (() => void) | null = null;
@@ -298,13 +298,22 @@ let lastSmokeTime = 0;
 let lastSmokeX = -100;
 let lastSmokeY = -100;
 
+function scheduleCursorPaint() {
+    if (mouseRafId !== null) return;
+    mouseRafId = requestAnimationFrame(() => {
+        mouseRafId = null;
+        if (!cursorEl) return;
+        cursorEl.style.transform = `translate3d(${lastX - 22}px, ${lastY - 22}px, 0)`;
+    });
+}
+
 function emitSmokeIfNeeded(x: number, y: number) {
     if (!smokeContainer) return;
     if (Boolean((globalThis as any).__dmTournamentModeActive)) return;
     const now = performance.now();
     const dx = x - lastSmokeX;
     const dy = y - lastSmokeY;
-    if (now - lastSmokeTime > 45 && (dx * dx + dy * dy > 80)) {
+    if (now - lastSmokeTime > 45 && dx * dx + dy * dy > 80) {
         lastSmokeTime = now;
         lastSmokeX = x;
         lastSmokeY = y;
@@ -316,11 +325,11 @@ function emitSmokeIfNeeded(x: number, y: number) {
 
         const smoke = document.createElement("div");
         smoke.className = "stiiizy-smoke";
-        smoke.style.left = (x + (Math.random() * 6 - 3)) + "px";
-        smoke.style.top = (y - 20) + "px";
-        smoke.style.setProperty("--smoke-dx", (Math.random() * 24 - 12) + "px");
-        smoke.style.setProperty("--smoke-dy", (-20 - Math.random() * 30) + "px");
-        smoke.style.setProperty("--smoke-size", (10 + Math.random() * 14) + "px");
+        smoke.style.left = x + (Math.random() * 6 - 3) + "px";
+        smoke.style.top = y - 20 + "px";
+        smoke.style.setProperty("--smoke-dx", Math.random() * 24 - 12 + "px");
+        smoke.style.setProperty("--smoke-dy", -20 - Math.random() * 30 + "px");
+        smoke.style.setProperty("--smoke-size", 10 + Math.random() * 14 + "px");
         smokeContainer.appendChild(smoke);
         setTimeout(() => smoke.remove(), 1000);
     }
@@ -335,7 +344,8 @@ function tournamentModeActive(): boolean {
 const settings = definePluginSettings({
     skin: {
         type: OptionType.SELECT,
-        description: "Cursor skin — ported from the maxxer-suite anime cursors. Dragon Sword is free; the five animated skins require MAXXER (we'll fall back to Off if you don't qualify).",
+        description:
+            "Cursor skin — ported from the maxxer-suite anime cursors. Dragon Sword is free; the five animated skins require MAXXER (we'll fall back to Off if you don't qualify).",
         default: "off",
         options: [
             { label: "Off (Discord default)", value: "off", default: true },
@@ -382,7 +392,9 @@ function applySkin(skin: CursorSkin | "off") {
                 type: Toasts.Type.MESSAGE,
                 options: { duration: 4000 }
             });
-        } catch { /* toast may not be ready during start() */ }
+        } catch {
+            /* toast may not be ready during start() */
+        }
         deactivate();
         return;
     }
@@ -500,9 +512,7 @@ function applySkin(skin: CursorSkin | "off") {
         showCursorForPointer();
         const now = performance.now();
         kickActivity(now);
-        if (cursorEl) {
-            cursorEl.style.transform = `translate3d(${lastX - 22}px, ${lastY - 22}px, 0)`;
-        }
+        scheduleCursorPaint();
         if (activeSkin === "stiiizy") {
             emitSmokeIfNeeded(lastX, lastY);
         }
@@ -548,9 +558,9 @@ function teardownTracking() {
         visibilityHandler = null;
     }
     document.documentElement.classList.remove("dm-cursor-unfocused");
-    if (mouseRafId) {
+    if (mouseRafId !== null) {
         cancelAnimationFrame(mouseRafId);
-        mouseRafId = 0;
+        mouseRafId = null;
     }
     if (mousemoveHandler) {
         window.removeEventListener("mousemove", mousemoveHandler);
@@ -611,24 +621,46 @@ function CursorSettingsAbout() {
                                 position: "relative"
                             }}
                         >
-                            <div style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                            <div
+                                style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
+                            >
                                 {s.id === "off" ? (
                                     <span style={{ fontSize: 26 }}>🖱️</span>
                                 ) : (
                                     <div dangerouslySetInnerHTML={{ __html: CURSOR_SVGS[s.id as CursorSkin] }} />
                                 )}
                             </div>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: isEquipped ? "#5865F2" : "var(--text-normal)" }}>
+                            <div
+                                style={{
+                                    fontSize: 13,
+                                    fontWeight: 600,
+                                    color: isEquipped ? "#5865F2" : "var(--text-normal)"
+                                }}
+                            >
                                 {s.name}
                             </div>
-                            <span style={{
-                                fontSize: 10,
-                                fontWeight: 600,
-                                padding: "2px 6px",
-                                borderRadius: 4,
-                                background: isEquipped ? "#5865F2" : s.tier === "FREE" ? "rgba(74, 222, 128, 0.2)" : s.tier === "MAXXER" ? "rgba(168, 85, 247, 0.2)" : "rgba(255,255,255,0.1)",
-                                color: isEquipped ? "#ffffff" : s.tier === "FREE" ? "#4ade80" : s.tier === "MAXXER" ? "#c084fc" : "var(--text-muted)"
-                            }}>
+                            <span
+                                style={{
+                                    fontSize: 10,
+                                    fontWeight: 600,
+                                    padding: "2px 6px",
+                                    borderRadius: 4,
+                                    background: isEquipped
+                                        ? "#5865F2"
+                                        : s.tier === "FREE"
+                                          ? "rgba(74, 222, 128, 0.2)"
+                                          : s.tier === "MAXXER"
+                                            ? "rgba(168, 85, 247, 0.2)"
+                                            : "rgba(255,255,255,0.1)",
+                                    color: isEquipped
+                                        ? "#ffffff"
+                                        : s.tier === "FREE"
+                                          ? "#4ade80"
+                                          : s.tier === "MAXXER"
+                                            ? "#c084fc"
+                                            : "var(--text-muted)"
+                                }}
+                            >
                                 {isEquipped ? "✓ EQUIPPED" : s.tier}
                             </span>
                         </div>
