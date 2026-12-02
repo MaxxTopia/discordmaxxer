@@ -26,12 +26,16 @@
 - **Packaging boundary**: `package:dir` completed successfully to the E: drive.
   `package:win` produced x64 and ARM64 ZIPs, but the local NSIS installer step
   failed because this host could not create a roughly 119 MB mmap while C: was
-  full. Clean CI packaging remains the installer/release gate; no installer is
-  claimed from this PC.
-- **Release state**: source changes are not committed, pushed, tagged, or live
-  yet. After this checkpoint, stage only the intended source, release-note, and
-  continuity files; commit, push `main`, push annotated tag `v0.7.164`, watch
-  the release workflow, and verify the public assets and `latest.yml`.
+  full. Clean CI packaging completed the installer/release gate successfully.
+- **Release state**: source fix commit `6613879` and release-note correction
+  commit `92db457` are on `origin/main`; annotated tag `v0.7.164` is pushed.
+  The first tag attempt was rejected before build because the notes lacked the
+  workflow-required `## Highlights` heading; the tag was corrected before the
+  successful run. Release workflow `46953996816` completed successfully in
+  5m0s, and GitHub Release `v0.7.164` is public, non-draft, and non-prerelease.
+- **Live assets**: x64 ZIP, ARM64 ZIP, NSIS installer, blockmap, and
+  `latest.yml` are present and returned HTTP 200. The public updater manifest
+  declares `0.7.164` and points to `Discordmaxxer-Setup-0.7.164.exe`.
 - **User-facing acceptance**: after installation, sign in and open the badge
   details to confirm the attribution line reads `Discordmaxxer`. This visual
   check remains outstanding; no account data is changed by this fix.
