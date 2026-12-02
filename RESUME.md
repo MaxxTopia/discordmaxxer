@@ -1,14 +1,14 @@
 # Discordmaxxer — RESUME
 
-## 2026-12-02 — v0.7.163 foreground smoothness and Tournament Mode screenshare release
+## 2026-12-02 — v0.7.163 published: foreground smoothness and Tournament Mode screenshare
 
 - **Scope**: investigate the user's main-PC comparison: foreground cursor/UI lag
   and elevated normal-mode CPU, while preserving the already-good minimized
   behavior; also repair screenshare startup while Tournament Mode is enabled.
-- **Recovered state**: the clean isolated worktree is
+- **Recovered state**: the isolated release worktree is
   `C:\Users\Diggy\projects\discordmaxxer-perf-share-20261202`, branch
-  `codex/perf-smooth-share-20261202`, based on `origin/main` at `a33d41a`
-  (published v0.7.162). The canonical checkout at
+  `codex/perf-smooth-share-20261202`. Release commit `d116742` is now on
+  `origin/main` and published as `v0.7.163`. The canonical checkout at
   `C:\Users\Diggy\projects\discordmaxxer` is dirty and remains untouched.
 - **Evidence so far**: minimized normal mode reaching approximately 0% CPU
   indicates Chromium's idle/background throttling is working. Tournament Mode
@@ -28,19 +28,28 @@
   Electron clipboard handler, User Assets toast call, and Vencord text
   compatibility imports. The clipboard fix keeps PNG data, HTML, and a text
   fallback together instead of using the browser-only `ClipboardItem` API.
-- **Verification**: `pnpm testTypes` now passes; `pnpm build` passed; overlay
-  compilation with the pinned Vencord source passed; the artifact verifier
-  passed when pointed at that pinned source; formatting, lint, and
-  `git diff --check` passed; a fake display-track lifecycle test passed
-  (`true -> false`). Version `0.7.163` and its release notes are prepared.
-- **Verification boundary**: source/build checks prove the wiring and staged
-  artifact integrity; a real Tournament Mode screenshare received by a friend,
-  foreground pointer smoothness, and before/after CPU measurements remain
-  human/device acceptance gates. Commit, push, tag, publication, and clean
-  release-workflow verification are still pending at this checkpoint.
-- **Next action**: rerun the full documented ship gates, package the candidate,
-  push main and tag `v0.7.163`, then verify the public installer, updater
-  manifest, and GitHub Actions result before handing Diggy the test steps.
+- **Verification**: `pnpm test`, `pnpm testTypes`, `pnpm build`, strict overlay
+  compilation with the pinned Vencord source, artifact verification,
+  `pnpm verifyPlugins`, formatting/lint, `git diff --check`, both fake display
+  track lifecycle cases (`true -> false`), `package:dir`, and `package:win`
+  all passed. The release workflow `46933056149` completed successfully in
+  4m42s, including clean-clone overlay/build/artifact/package gates.
+- **Live release**: [GitHub release](https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.163)
+  is public, non-draft, and non-prerelease. The x64 ZIP, ARM64 ZIP, unsigned
+  NSIS installer, blockmap, and updater manifest are all present and returned
+  HTTP 200. The public `latest.yml` declares `0.7.163` and points to
+  `Discordmaxxer-Setup-0.7.163.exe`.
+- **Verification boundary**: source/build/package/release checks prove the
+  shipped wiring and artifact integrity. A real installed-client CPU/latency
+  comparison and a Tournament Mode screenshare received by a friend still
+  require Diggy's device test; they are not claimed as automated proof.
+- **Safety boundary**: only the intended release files and this continuity
+  record are committed. The candidate-only `vencord-src-pinned/` directory is
+  untracked and was not staged. The dirty canonical checkout remains
+  untouched.
+- **Next action**: install/update `v0.7.163`, confirm About shows that version,
+  then run the foreground smoothness, attachment-preview, Tournament Mode
+  screenshare, and minimized/normal CPU acceptance checks.
 
 ## 2026-11-26 — v0.7.162 published and verified
 
