@@ -47,9 +47,21 @@
   record are committed. The candidate-only `vencord-src-pinned/` directory is
   untracked and was not staged. The dirty canonical checkout remains
   untouched.
-- **Next action**: install/update `v0.7.163`, confirm About shows that version,
-  then run the foreground smoothness, attachment-preview, Tournament Mode
-  screenshare, and minimized/normal CPU acceptance checks.
+- **This-PC acceptance**: installed `Discordmaxxer-Setup-0.7.163.exe` through
+  the normal Windows installer flow. The installed binary reports
+  `0.7.163.0`; the signed-in client reopened to the Friends view. The startup
+  log recorded navigation at `17:47:35.131Z` and `renderer-ready` at
+  `17:47:47.922Z` with no recovery timeout. A read-only three-second idle
+  sample measured `0.68%` aggregate CPU across six Discordmaxxer processes and
+  `1085.9 MB` aggregate working set; this is a multi-process sample and is not
+  directly comparable to a single Task Manager row.
+- **Remaining device boundary**: no image/video was uploaded or sent, no
+  full-screen attachment was opened, and no friend-recipient screenshare was
+  started during this pass. Those are still the user-facing acceptance checks
+  for the native composer and Tournament Mode media path.
+- **Next action**: Diggy should run the attachment-preview and Tournament Mode
+  screenshare checks, then compare foreground/minimized CPU against stock
+  Discord if the local behavior still feels different.
 
 ## 2026-11-26 — v0.7.162 published and verified
 
