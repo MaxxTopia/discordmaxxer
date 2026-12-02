@@ -1,5 +1,41 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-02 — v0.7.164 maintenance fix: badge attribution label
+
+- **Scope**: fix the profile badge details line showing `Vencord` under the
+  `MAXXER++ Supporter` badge. The screenshot is an attribution-label defect,
+  not a cross-account rank leak.
+- **Root cause**: Vencord's BadgeAPI converts a badge without an explicit
+  `infoLabel` to `info_label: "Vencord"`. Discordmaxxer's custom profile badges
+  were relying on that fallback.
+- **Implemented changes**: added `infoLabel: "Discordmaxxer"` to the MAXXER++,
+  Founder, and regular Discordmaxxer badges; added a source-level regression
+  assertion to `overlay-scripts/verify-build.mjs`; bumped the candidate to
+  `0.7.164`; and added `docs/releases/v0.7.164.md`.
+- **Recovered state**: work is isolated in
+  `C:\Users\Diggy\projects\discordmaxxer-perf-share-20261202` on branch
+  `codex/perf-smooth-share-20261202`. The canonical checkout at
+  `C:\Users\Diggy\projects\discordmaxxer` is dirty and remains untouched.
+  The candidate-only `vencord-src-pinned/` clone is untracked and must not be
+  staged.
+- **Verification**: `pnpm test`, `pnpm build`, strict pinned-overlay build,
+  `node overlay-scripts/verify-build.mjs` with the pinned source,
+  `pnpm verifyPlugins`, `node --check overlay-scripts/verify-build.mjs`, and
+  `git diff --check` passed. The new badge-label regression check passed in the
+  actual overlay/build/package command.
+- **Packaging boundary**: `package:dir` completed successfully to the E: drive.
+  `package:win` produced x64 and ARM64 ZIPs, but the local NSIS installer step
+  failed because this host could not create a roughly 119 MB mmap while C: was
+  full. Clean CI packaging remains the installer/release gate; no installer is
+  claimed from this PC.
+- **Release state**: source changes are not committed, pushed, tagged, or live
+  yet. After this checkpoint, stage only the intended source, release-note, and
+  continuity files; commit, push `main`, push annotated tag `v0.7.164`, watch
+  the release workflow, and verify the public assets and `latest.yml`.
+- **User-facing acceptance**: after installation, sign in and open the badge
+  details to confirm the attribution line reads `Discordmaxxer`. This visual
+  check remains outstanding; no account data is changed by this fix.
+
 ## 2026-12-02 — v0.7.163 published: foreground smoothness and Tournament Mode screenshare
 
 - **Scope**: investigate the user's main-PC comparison: foreground cursor/UI lag

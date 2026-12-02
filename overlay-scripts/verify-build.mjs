@@ -354,6 +354,13 @@ if (!existsSync(overlaySourceRoot)) {
     } else {
         fail("generic Discordmaxxer badge is missing its viewed-user ID gate");
     }
+
+    const discordmaxxerBadgeLabel = 'infoLabel: "Discordmaxxer"';
+    if (tierFlairSource.includes(discordmaxxerBadgeLabel) && dmBadgeSource.includes(discordmaxxerBadgeLabel)) {
+        ok("Discordmaxxer profile badges identify their own product instead of the BadgeAPI fallback label");
+    } else {
+        fail("one or more Discordmaxxer profile badges still inherit the BadgeAPI fallback label");
+    }
 }
 
 // 3) The Vesktop shell build output (what electron-builder packages).

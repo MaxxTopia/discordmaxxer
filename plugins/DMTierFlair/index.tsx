@@ -108,6 +108,7 @@ function registerFounderBadges() {
         const badge: ProfileBadge = {
             id,
             description: `Founder #${n} of ${FOUNDER_CAP} — Discordmaxxer Founder badge`,
+            infoLabel: "Discordmaxxer",
             iconSrc: makeFounderBadgeSvg(n),
             position: BadgePosition.START,
             shouldShow: ({ userId }) => getRosterFounderNumber(userId) === n
@@ -246,6 +247,7 @@ function registerMaxxerPlusPlusBadge() {
     const badge: ProfileBadge = {
         id: MAXXER_PLUS_PLUS_BADGE_ID,
         description: "MAXXER++ Supporter",
+        infoLabel: "Discordmaxxer",
         iconSrc: makeMaxxerPlusPlusBadgeSvg(settings.store.animatedBadgePlusPlus, settings.store.badgeFinish),
         position: BadgePosition.START,
         link: "https://maxxtopia.com/discordmaxxer/vip/",

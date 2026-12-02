@@ -208,6 +208,7 @@ async function loadRemoteList() {
 const badge: ProfileBadge = {
     id: "discordmaxxer-user",
     description: "Discordmaxxer user — discord, optimized",
+    infoLabel: "Discordmaxxer",
     iconSrc: BADGE_ICON,
     link: "https://maxxtopia.com/discordmaxxer",
     position: BadgePosition.START,
