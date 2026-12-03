@@ -1,5 +1,35 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — isolated-candidate acceptance pass
+
+- **Scope**: read-only on-PC acceptance of the isolated display-name
+  optimization candidate. No messages were sent, no files were uploaded, no
+  screenshare was started, and no persistent account setting was changed.
+- **UI checks passed**: the candidate was raised from the verified launcher,
+  opened the existing DM, rendered the rich display-name treatment in the DM,
+  opened and closed the profile popout, and returned to the DM without a blank
+  surface or startup-recovery screen. The minimized window was also confirmed
+  in the app inventory.
+- **Hidden-state check**: while minimized, the Discord page reported
+  `document.hidden === true`, `visibilityState === "hidden"`, and no captured
+  page or console errors. The display-name animation was not active while the
+  page was hidden, which is the intended low-work path. A short process probe
+  stabilized near zero on several samples, but its initial samples were
+  inflated by the Windows process-query harness; this is not controlled A/B
+  release evidence.
+- **Not tested through live UI**: Tournament Mode, restore-after-minimize,
+  attachment previews, and screenshare still need an explicit manual gate.
+  Attachment selection would upload/stage user data, and screenshare would
+  transmit the desktop to a recipient, so they were not initiated during this
+  read-only pass.
+- **Release state**: candidate remains local-only on
+  `codex/display-name-opt-20261202`; no push, publish, install, or user
+  release occurred. Keep the canonical dirty checkout untouched.
+- **Best next step**: run a controlled manual comparison against `c2aac55`
+  for normal/Tournament/minimized/restore CPU and cursor feel, then perform a
+  user-approved attachment-preview and screenshare gate before deciding
+  whether to package this candidate.
+
 ## 2026-12-03 — non-visual display-name scan optimization attempt
 
 - **Scope**: reduce normal-mode foreground work while preserving the rich
