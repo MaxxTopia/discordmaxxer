@@ -607,6 +607,8 @@ interface ScanMemo {
     profileDialog: WeakMap<HTMLElement, boolean>;
     profileContext: WeakMap<HTMLElement, boolean>;
     userIds: WeakMap<HTMLElement, string | null>;
+    userIdScopes: WeakMap<HTMLElement, string | null>;
+    userNameValues: Map<string, Set<string>>;
     profileNames: WeakMap<HTMLElement, Set<string>>;
     surfaces: WeakMap<HTMLElement, Surface | null>;
     nameClasses: WeakMap<HTMLElement, boolean>;
@@ -620,6 +622,8 @@ function createScanMemo(): ScanMemo {
         profileDialog: new WeakMap(),
         profileContext: new WeakMap(),
         userIds: new WeakMap(),
+        userIdScopes: new WeakMap(),
+        userNameValues: new Map(),
         profileNames: new WeakMap(),
         surfaces: new WeakMap(),
         nameClasses: new WeakMap()
@@ -1058,22 +1062,25 @@ function userIdFor(element: HTMLElement): string | null {
     let current: HTMLElement | null = element;
     for (let depth = 0; current && depth < 10; depth++, current = current.parentElement) ancestors.push(current);
     for (const ancestor of ancestors) {
-        const direct = readNode(ancestor);
-        if (direct) {
-            scanMemo?.userIds.set(element, direct);
-            return direct;
-        }
-        try {
-            for (const node of Array.from(ancestor.querySelectorAll<HTMLElement>(
-                "[data-user-id], [data-userid], [data-profile-user-id], [data-profile-userid], [data-dm-flair-avatar-user-id], img"
-            )).slice(0, 80)) {
-                const nested = readNode(node);
-                if (nested) {
-                    scanMemo?.userIds.set(element, nested);
-                    return nested;
+        let resolved = scanMemo?.userIdScopes.get(ancestor);
+        if (resolved === undefined) {
+            resolved = readNode(ancestor);
+            try {
+                if (!resolved) {
+                    for (const node of Array.from(ancestor.querySelectorAll<HTMLElement>(
+                        "[data-user-id], [data-userid], [data-profile-user-id], [data-profile-userid], [data-dm-flair-avatar-user-id], img"
+                    )).slice(0, 80)) {
+                        resolved = readNode(node);
+                        if (resolved) break;
+                    }
                 }
-            }
-        } catch { /* Discord may tear down the profile while it is scanned. */ }
+            } catch { /* Discord may tear down the profile while it is scanned. */ }
+            scanMemo?.userIdScopes.set(ancestor, resolved ?? null);
+        }
+        if (resolved) {
+            scanMemo?.userIds.set(element, resolved);
+            return resolved;
+        }
     }
     scanMemo?.userIds.set(element, null);
     return null;
@@ -1106,18 +1113,24 @@ function profileDisplayNameValues(element: HTMLElement): Set<string> {
         scanMemo?.profileNames.set(element, values);
         return values;
     }
-    const user = (UserStore as any).getUser?.(userId) as any;
-    if (!user) {
-        scanMemo?.profileNames.set(element, values);
-        return values;
+    const cachedUserValues = scanMemo?.userNameValues.get(userId);
+    if (cachedUserValues) {
+        for (const value of cachedUserValues) values.add(value);
+    } else {
+        const user = (UserStore as any).getUser?.(userId) as any;
+        const userValues = new Set<string>();
+        if (user) {
+            for (const value of [user.globalName, user.global_name, user.displayName, user.display_name, user.username, user.tag]) {
+                const normalized = normalizedDisplayName(value);
+                if (normalized) userValues.add(normalized);
+            }
+            const username = normalizedDisplayName(user.username);
+            const discriminator = String(user.discriminator ?? "").trim();
+            if (username && discriminator && discriminator !== "0") userValues.add(`${username}#${discriminator}`);
+        }
+        scanMemo?.userNameValues.set(userId, userValues);
+        for (const value of userValues) values.add(value);
     }
-    for (const value of [user.globalName, user.global_name, user.displayName, user.display_name, user.username, user.tag]) {
-        const normalized = normalizedDisplayName(value);
-        if (normalized) values.add(normalized);
-    }
-    const username = normalizedDisplayName(user.username);
-    const discriminator = String(user.discriminator ?? "").trim();
-    if (username && discriminator && discriminator !== "0") values.add(`${username}#${discriminator}`);
     scanMemo?.profileNames.set(element, values);
     return values;
 }
@@ -1240,6 +1253,7 @@ function candidateSelector(): string {
 }
 
 function scanRoot(root: ParentNode, reconcileAll = root === document) {
+    if (settings.store.active === false) return;
     if (root instanceof Element && root.closest?.(".vc-settings-tab, [class*='standardSidebarView']")) return;
     if (root === document && document.querySelector("[class*='standardSidebarView']")) return;
 
@@ -1257,6 +1271,7 @@ function scanRoot(root: ParentNode, reconcileAll = root === document) {
             }
         };
         if (root instanceof HTMLElement && root.matches(candidateSelector())) addCandidates([root]);
+        if (root instanceof HTMLElement && root.matches(PROFILE_NAME_FALLBACK_SEL)) addCandidates([root]);
         addCandidates(root.querySelectorAll<HTMLElement>(candidateSelector()));
         // Discord has shipped profile popouts whose display-name node uses only a
         // generic hashed text class. The semantic fallback is scoped to visible
@@ -1308,7 +1323,9 @@ function queueScanRoot(root: ParentNode) {
 function canContainDisplayNameTarget(element: Element) {
     try {
         return element.matches(candidateSelector())
+            || element.matches(PROFILE_NAME_FALLBACK_SEL)
             || element.querySelector(candidateSelector()) !== null
+            || element.querySelector(PROFILE_NAME_FALLBACK_SEL) !== null
             || element.matches(PROFILE_SURFACE_SEL)
             || element.querySelector(PROFILE_SURFACE_SEL) !== null;
     } catch {
@@ -1328,11 +1345,21 @@ function scanRootForMutation(mutation: MutationRecord): ParentNode | null {
         // removed without falling back to a document-wide scan.
         if (target.hasAttribute(TARGET_ATTR)
             || target.matches(candidateSelector())
+            || target.matches(PROFILE_NAME_FALLBACK_SEL)
             || target.matches(PROFILE_SURFACE_SEL)
             || target.matches(MESSAGE_SURFACE_SEL)) return target;
-        return target.closest(PROFILE_SURFACE_SEL)
-            ?? target.closest(MESSAGE_SURFACE_SEL)
-            ?? null;
+        // Non-class owner/visibility changes can affect a profile target's
+        // identity without changing the element's selector, so reconcile the
+        // containing profile surface. Class changes are handled by the direct
+        // and targeted-subtree checks below instead of rescanning the whole
+        // message/profile surface for unrelated class churn.
+        if (mutation.attributeName !== "class") {
+            const profileSurface = target.closest(PROFILE_SURFACE_SEL);
+            if (profileSurface) return profileSurface;
+        }
+        if (target.closest(PROFILE_SURFACE_SEL) && canContainDisplayNameTarget(target)) return target;
+        if (target.closest(MESSAGE_SURFACE_SEL) && canContainDisplayNameTarget(target)) return target;
+        return null;
     }
 
     if (mutation.type !== "childList") return null;
@@ -1344,15 +1371,23 @@ function scanRootForMutation(mutation: MutationRecord): ParentNode | null {
     }
 
     if (target.matches(candidateSelector())
+        || target.matches(PROFILE_NAME_FALLBACK_SEL)
         || target.matches(PROFILE_SURFACE_SEL)
         || target.matches(MESSAGE_SURFACE_SEL)
         || target.hasAttribute(TARGET_ATTR)) return target;
-    return target.closest(PROFILE_SURFACE_SEL)
-        ?? target.closest(MESSAGE_SURFACE_SEL)
-        ?? null;
+    return canContainDisplayNameTarget(target) ? target : null;
 }
 
 function scheduleScan(root: ParentNode = document) {
+    if (settings.store.active === false) {
+        if (scanRaf) {
+            clearTimeout(scanRaf);
+            scanRaf = 0;
+        }
+        pendingScanRoots.clear();
+        fullScanRequested = false;
+        return;
+    }
     queueScanRoot(root);
     if (scanRaf || !document.body) return;
     const now = performance.now();
@@ -1382,8 +1417,8 @@ function syncMotionState() {
     document.documentElement?.toggleAttribute(MOTION_BLOCKED_ATTR, !next);
     if (next === lastMotionAllowed) return;
     lastMotionAllowed = next;
+    const profile = getProfile();
     document.querySelectorAll<HTMLElement>(`[${TARGET_ATTR}]`).forEach(element => {
-        const profile = getProfile();
         element.setAttribute(MOTION_ATTR, next ? profile.motion : "none");
     });
 }
@@ -1420,6 +1455,7 @@ function startObserver() {
     if (observer || !document.body) return;
     startVisibilityObserver();
     observer = new MutationObserver(mutations => {
+        if (settings.store.active === false) return;
         try {
             for (const m of mutations) {
                 const root = scanRootForMutation(m);

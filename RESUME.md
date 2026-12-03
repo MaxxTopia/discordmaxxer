@@ -1,5 +1,52 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — non-visual display-name scan optimization attempt
+
+- **Scope**: reduce normal-mode foreground work while preserving the rich
+  animated display-name appearance from the preceding candidate. No keyframes,
+  colors, filters, text shadows, ornament layers, motion timing, or Tournament
+  Mode behavior were changed.
+- **Implemented locally**: cache repeated user-ID resolution per ancestor scope
+  and cache normalized `UserStore` display-name values per user during each
+  scan; recognize targeted generic profile-name roots; narrow mutation routing
+  so unrelated class churn no longer falls back to whole message/profile
+  surfaces; skip observer scheduling and scans while the plugin is inactive;
+  and resolve the motion profile once per motion-state sync instead of once per
+  styled element.
+- **Runtime visual check**: after rebuilding and reloading the isolated
+  candidate, the rich path remained live with two styled names,
+  `dm-display-name-shimmer`, active `filter`/`text-shadow`, and the existing
+  `will-change` hints. The client returned to the Friends surface after the
+  reload without a startup recovery screen.
+- **Performance check**: a visible, focused 20-second process-family sample
+  of the candidate measured 8.105% median and 9.473% p95 total CPU on this
+  16-logical-processor PC (six Electron processes). This is encouraging but is
+  not a controlled A/B against `c2aac55`; it does not prove a universal CPU
+  reduction. The repository CDP harness also completed a read-only 20-second
+  workload with two profile opens, but reported every row as hidden despite the
+  visible client, so its CPU rows are diagnostic-only and not release evidence.
+- **Verification**: `git diff --check`, `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`,
+  `node overlay-scripts/verify-build.mjs`, `pnpm verifyPlugins`, local
+  candidate reload, rich-animation CDP inspection, and the foreground process
+  sample passed. No messages, account data, live files, or external services
+  were changed.
+- **Release boundary**: this work remains isolated in
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` on
+  `codex/display-name-opt-20261202`; the canonical dirty checkout remains
+  untouched. It is local-only and not pushed, published, or installed for
+  users.
+- **User-owed proof**: manually exercise animated names across a DM, member
+  list, and profile popout; compare normal-mode CPU and cursor feel against
+  `c2aac55`; then check Tournament Mode, minimize/restore, image/video
+  composer previews, and screenshare before any release decision. This patch
+  only targets display-name scan overhead and does not claim to fix the
+  separate attachment-preview issue.
+- **Best next step**: keep this candidate for the acceptance pass. If the
+  visual and interaction checks remain clean, review the isolated commit and
+  authorize a separate release workflow; otherwise revert only this candidate
+  commit without touching the canonical checkout.
+
 ## 2026-12-03 — visual-preserving display-name motion experiment
 
 - **Scope**: attempt to reduce normal-mode CPU without dimming, simplifying, or
