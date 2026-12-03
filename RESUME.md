@@ -1,5 +1,93 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-02 — v0.7.165 candidate and release-communication safety
+
+- **Scope**: ship the first-paint/profile-rendering and foreground-CPU fix,
+  while preventing a release from creating an unauthorized Maxxtopia
+  announcement or Discord post.
+- **Communication root cause**: the v0.7.164 release dispatch caused
+  Maxxtopia's `sync-discordmaxxer-release.yml` to update the public
+  `src/data/changelog.json`; its `## Highlights` parser created the new
+  `/updates` entry automatically. The repository's prior communication note
+  also records a separate Maxxbot REST sync that posted cards to Discord.
+  Neither action was approved in this task.
+- **Safety changes**: a clean Maxxtopia worktree at
+  `C:\Users\Diggy\projects\maxxtopia-discord-release-safety-20261202` now
+  gates changelog publication behind the manual `publish_changelog=true`
+  input, while repository dispatches still update the download pointer. The
+  Discord sync script requires `--confirm-publish` in addition to `--execute`.
+  No message was sent or deleted during this investigation.
+- **Candidate**: the Discordmaxxer fix is isolated in
+  `C:\Users\Diggy\projects\discordmaxxer-banner-perf-20261202` on branch
+  `codex/banner-perf-20261202`, with version `0.7.165`. The dirty canonical
+  checkout remains untouched.
+- **Verification**: focused lint, repository lint, production build, strict
+  pinned Vencord overlay build, artifact verification, `pnpm verifyPlugins`,
+  `git diff --check`, and `pnpm package:dir` passed. The Maxxtopia safety
+  worktree passed `node --check` for the sync script, the no-confirm publish
+  refusal test, `git diff --check`, and `npm run build`.
+- **Known gate**: `pnpm testTypes` still reports the three unrelated baseline
+  errors in `src/main/ipc.ts`,
+  `src/renderer/components/settings/UserAssets.tsx`, and
+  `src/renderer/vencordCompat.ts`. `package:win`, clean-CI publication, and
+  installed-client visual/CPU/media checks remain before claiming live proof.
+- **Release state**: the v0.7.165 candidate and Maxxtopia safety patch are not
+  committed or pushed yet. The existing v0.7.164 site entry and Discord
+  messages were not deleted because deletion was not requested.
+- **Next action**: complete the Windows package and final source audits, then
+  push the Maxxtopia safety patch, push Discordmaxxer `main`, tag `v0.7.165`,
+  and verify the GitHub release, updater manifest, Maxxtopia download pointer,
+  and absence of an automatic announcement.
+
+## 2026-12-02 — isolated fix: banner first-paint and foreground CPU
+
+- **Scope**: investigate the second-PC report of a missing animated profile
+  banner on first launch, 27-33% foreground CPU with Discordmaxxer visible,
+  and brief Tournament Mode CPU spikes despite a normal minimized result near
+  0%.
+- **Root cause evidence**: the previous `DMProfileFlair` observer treated
+  almost every non-settings Discord mutation as a reason to schedule a full
+  document scan in normal mode. That scan also walked page-wide avatar nodes,
+  so ordinary messages, typing, calls, and media updates could repeatedly
+  reprocess the entire surface. The first-paint path could also run before
+  Discord finished mounting the profile surface or resolving the roster/owner
+  identity. Chromium hardware compositing is already enabled by default; a
+  blanket GPU switch would not move animated GIF/image decode off the CPU and
+  could regress video or screenshare compatibility.
+- **Implemented changes**: limit full banner scans to mutations inside or
+  mounting profile surfaces; observe only relevant `src` changes; repaint
+  changed avatar subtrees instead of rescanning the document; retain a 5-second
+  correctness safety net; retry first paint at 32, 96, 220, and 500 ms; keep
+  Discord's native banner visible until replacement media has actually loaded;
+  and request eager image/automatic video preload for the replacement media.
+- **Recovered state**: changes are isolated and uncommitted in
+  `C:\Users\Diggy\projects\discordmaxxer-banner-perf-20261202` on branch
+  `codex/banner-perf-20261202`. The canonical checkout at
+  `C:\Users\Diggy\projects\discordmaxxer` is dirty and remains untouched.
+  The pinned Vencord validation worktree is
+  `C:\Users\Diggy\projects\vencord-build-banner-perf-pinned-20261202` and is
+  validation-only.
+- **Verification**: focused ESLint, repository lint, `pnpm build`, strict
+  overlay compilation against the pinned Vencord source, artifact verification,
+  and `git diff --check` passed. Repository TypeScript checking remains blocked
+  by the same three unrelated baseline errors in `src/main/ipc.ts`,
+  `src/renderer/components/settings/UserAssets.tsx`, and
+  `src/renderer/vencordCompat.ts`; the new plugin itself compiled in the real
+  Vencord overlay build.
+- **Release boundary**: this fix is not committed, pushed, published, or
+  installed on the second PC. No live-client or Task Manager measurement is
+  claimed from the source/build checks.
+- **Diggy-owed acceptance**: after an authorized build is installed on the
+  second PC, cold-launch and relaunch Discordmaxxer with the profile banner in
+  view, then compare normal visible, Tournament Mode, and minimized CPU. Also
+  confirm the banner appears on the first visible profile mount without a
+  second relaunch. Record the screen-share test separately; this patch does not
+  claim to prove recipient-side screenshare behavior.
+- **Best next step**: review this focused diff, then authorize the normal
+  release path if the source/build result is acceptable. Keep the GPU
+  acceleration setting unchanged unless a measured hardware-specific failure
+  justifies a separate test.
+
 ## 2026-12-02 — v0.7.164 maintenance fix: badge attribution label
 
 - **Scope**: fix the profile badge details line showing `Vencord` under the

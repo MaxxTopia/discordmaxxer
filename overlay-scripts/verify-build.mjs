@@ -277,6 +277,28 @@ if (!existsSync(overlaySourceRoot)) {
         fail(`DMEmoji attachment preview hardening is incomplete: missing ${missingDmEmojiMarkers.join(", ")}`);
     }
 
+    const dmProfileFlairSource = readFileSync(join(ROOT, "plugins", "DMProfileFlair", "index.tsx"), "utf8");
+    const profileFlairPerformanceMarkers = [
+        "function profileMutationNeedsScan",
+        "function scanAvatarMutations",
+        "PROFILE_FIRST_PAINT_RETRY_DELAYS_MS",
+        'attributeFilter: ["src"]',
+        "image.loading = \"eager\"",
+        "v.preload = \"auto\"",
+        "}, 5000);"
+    ];
+    const missingProfileFlairPerformanceMarkers = profileFlairPerformanceMarkers.filter(marker => !dmProfileFlairSource.includes(marker));
+    const hasUnboundedNormalModeProfileScan = dmProfileFlairSource.includes("if (!isTournamentModeActive()) return true;");
+    if (missingProfileFlairPerformanceMarkers.length === 0 && !hasUnboundedNormalModeProfileScan) {
+        ok("DMProfileFlair limits full scans to profile surfaces and keeps first-paint media recovery targeted");
+    } else {
+        const reasons = [
+            hasUnboundedNormalModeProfileScan ? "normal-mode mutation path still schedules a full scan for every mutation" : "",
+            ...missingProfileFlairPerformanceMarkers.map(marker => `missing ${marker}`)
+        ].filter(Boolean);
+        fail(`DMProfileFlair performance/reliability contract is incomplete: ${reasons.join(", ")}`);
+    }
+
     const videoBackgroundSource = readFileSync(join(ROOT, "plugins", "VideoBackground", "index.tsx"), "utf8");
     const unsafeVideoBackgroundSelectors = [
         'html body [class^="bg-"]',

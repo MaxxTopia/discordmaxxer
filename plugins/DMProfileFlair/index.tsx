@@ -2864,6 +2864,26 @@ let defaultAvatarWarned = false;
 let removeRosterListener: (() => void) | null = null;
 let lastRosterRefreshAt = 0;
 const ROSTER_FOCUS_REFRESH_INTERVAL_MS = 30_000;
+const PROFILE_FIRST_PAINT_RETRY_DELAYS_MS = [32, 96, 220, 500] as const;
+const PROFILE_OBSERVER_OPTIONS: MutationObserverInit = {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["src"]
+};
+let profilePaintRetryTimers: number[] = [];
+
+function scheduleProfileSurfacePaint(): void {
+    if (document.hidden) return;
+    for (const timer of profilePaintRetryTimers) window.clearTimeout(timer);
+    profilePaintRetryTimers = [];
+    scheduleScan();
+    profilePaintRetryTimers = PROFILE_FIRST_PAINT_RETRY_DELAYS_MS.map((delay, index) => window.setTimeout(() => {
+        if (document.hidden) return;
+        scheduleScan();
+        if (index === PROFILE_FIRST_PAINT_RETRY_DELAYS_MS.length - 1) profilePaintRetryTimers = [];
+    }, delay));
+}
 
 function refreshRosterForVisibleSurface(): void {
     if (document.hidden) return;
@@ -2887,7 +2907,7 @@ const onVisibilityChange = () => {
         return;
     }
     if (observer && document.body) {
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(document.body, PROFILE_OBSERVER_OPTIONS);
     }
     refreshRosterForVisibleSurface();
 };
@@ -3111,6 +3131,23 @@ const PROFILE_FAST_SCAN_ROOT_SELECTOR = [
 // childList churn while messages, typing indicators, and calls update.
 const PROFILE_SCAN_MUTATION_SELECTOR = `${PROFILE_FAST_SCAN_ROOT_SELECTOR}, [role="dialog"]`;
 
+// Avatar media can be replaced in-place without mounting a new profile
+// surface. Keep those updates targeted so a chat image load does not trigger a
+// document-wide profile/banner scan.
+const AVATAR_MUTATION_SELECTOR = [
+    'img[src*="/avatars/"]',
+    'img[data-dm-flair-avatar-user-id]',
+    'img[data-dm-flair-applied]',
+    'img[data-dm-flair-loading-url]',
+    'img[class*="avatar_" i]',
+    'img[class*="avatar__" i]',
+    'img[class*="voiceUserAvatar" i]',
+    'img[class*="callTileAvatar" i]',
+    'img[class*="userTile" i]',
+    '[style*="/avatars/"]',
+    '[data-dm-flair-bg-avatar-applied]'
+].join(", ");
+
 const PROFILE_BANNER_SELECTOR = '[class*="banner_"], [class*="profileBanner"], [class*="userProfileBanner"]';
 
 function isProfileBannerWrapper(element: Element): boolean {
@@ -3147,13 +3184,24 @@ function findAllProfileBanners(): HTMLElement[] {
     return out;
 }
 
-function tournamentMutationNeedsProfileScan(mutation: MutationRecord): boolean {
+function mutationOnlyTouchesDmFlairMedia(mutation: MutationRecord): boolean {
+    const changedNodes = [
+        ...Array.from(mutation.addedNodes),
+        ...Array.from(mutation.removedNodes)
+    ];
+    return changedNodes.length > 0 && changedNodes.every(node =>
+        node instanceof Element && node.matches(".dm-flair-banner-video, .dm-flair-banner-image")
+    );
+}
+
+function profileMutationNeedsScan(mutation: MutationRecord): boolean {
     const target = mutation.target instanceof Element ? mutation.target : null;
     if (target?.closest?.(".vc-settings-tab, [class*='standardSidebarView']")) return false;
-    if (!isTournamentModeActive()) return true;
+    if (mutationOnlyTouchesDmFlairMedia(mutation)) return false;
 
     // A mutation inside an already-mounted profile surface can be a late
-    // identity/avatar commit, so retain the normal recovery behavior there.
+    // identity/avatar commit, so retain the recovery behavior there in both
+    // normal and Tournament modes.
     if (target?.closest?.(PROFILE_SCAN_MUTATION_SELECTOR)) return true;
 
     // Profile surfaces are portaled into the document. When one is mounted,
@@ -3164,6 +3212,24 @@ function tournamentMutationNeedsProfileScan(mutation: MutationRecord): boolean {
         if (node.matches(PROFILE_SCAN_MUTATION_SELECTOR) || node.querySelector(PROFILE_SCAN_MUTATION_SELECTOR)) return true;
     }
     return false;
+}
+
+function nodeContainsAvatarCandidate(node: Node): boolean {
+    if (!(node instanceof Element)) return false;
+    return node.matches(AVATAR_MUTATION_SELECTOR) || Boolean(node.querySelector(AVATAR_MUTATION_SELECTOR));
+}
+
+function avatarMutationNeedsScan(mutation: MutationRecord): boolean {
+    const target = mutation.target instanceof Element ? mutation.target : null;
+    if (target?.closest?.(".vc-settings-tab, [class*='standardSidebarView']")) return false;
+    if (mutation.type === "attributes") {
+        if (!(target instanceof HTMLImageElement)) return false;
+        const src = target.currentSrc || target.src || "";
+        return target.matches(AVATAR_MUTATION_SELECTOR)
+            || /\/avatars\/\d{17,20}\//.test(src)
+            || Boolean(target.dataset.dmFlairAvatarUserId);
+    }
+    return Array.from(mutation.addedNodes).some(nodeContainsAvatarCandidate);
 }
 
 /** Find every IMG on the page whose src points at the given userId's avatar
@@ -3743,6 +3809,7 @@ function applyBanner(banner: HTMLElement, url: string, flair?: ProfilePresentati
         v.loop = true;
         v.muted = true;
         v.playsInline = true;
+        v.preload = "auto";
         v.playbackRate = profileMediaPlaybackRate(flair?.mediaSpeed);
         v.defaultPlaybackRate = v.playbackRate;
         if (/\/profile-media\/\d{17,20}\/(?:banner|avatar)\/[0-9a-f-]{36}(?:\?|$)/i.test(url)) {
@@ -3765,6 +3832,7 @@ function applyBanner(banner: HTMLElement, url: string, flair?: ProfilePresentati
     image.className = "dm-flair-banner-image";
     image.alt = "";
     image.setAttribute("aria-hidden", "true");
+    image.loading = "eager";
     image.decoding = "async";
     image.onload = () => finish(image);
     image.onerror = fail;
@@ -3992,6 +4060,85 @@ function clearAppliedAvatars() {
     document.querySelectorAll<HTMLElement>("[data-dm-flair-bg-avatar-applied]").forEach(clearBackgroundAvatar);
 }
 
+interface AvatarScanContext {
+    anyAvatarFlair: boolean;
+    avatarRosterPending: boolean;
+}
+
+function getAvatarScanContext(rosterReady: boolean = isRosterReady()): AvatarScanContext {
+    const s = settings.store;
+    const selfHasAvatarFlair = !!s.myAvatarAnimatedUrl.trim();
+    const othersAvatarFlair =
+        s.showOthersFlair && s.showOthersAvatar && (!rosterReady || rosterHasAnyAvatarFlair());
+    return {
+        anyAvatarFlair: selfHasAvatarFlair || othersAvatarFlair,
+        avatarRosterPending: !rosterReady && s.showOthersFlair && s.showOthersAvatar
+    };
+}
+
+/** Repaint only the avatar subtree touched by an in-place Discord update.
+ * Full document avatar walks remain in scanForPopouts for profile/safety-net
+ * passes, but ordinary image loads should never force one. */
+function scanAvatarSubtree(root: ParentNode, context: AvatarScanContext): void {
+    const images = new Set<HTMLImageElement>();
+    if (root instanceof HTMLImageElement) images.add(root);
+    root.querySelectorAll<HTMLImageElement>("img").forEach(image => images.add(image));
+    for (const el of images) {
+        const src = el.currentSrc || el.src || "";
+        const m = src.match(/\/avatars\/(\d{17,20})\//);
+        const userId = m?.[1] ?? el.dataset.dmFlairAvatarUserId;
+        if (!context.anyAvatarFlair) {
+            clearAvatar(el);
+            continue;
+        }
+        if (!userId) continue;
+        const avatarFlair = resolveFlairForUserId(userId, "avatar");
+        if (avatarFlair?.avatarAnimatedUrl) {
+            applyAvatar(el, avatarFlair.avatarAnimatedUrl, userId, avatarFlair);
+        } else if (!context.avatarRosterPending || el.dataset.dmFlairAvatarUserId !== userId) {
+            clearAvatar(el);
+        }
+    }
+
+    const backgrounds = new Set<HTMLElement>();
+    if (root instanceof HTMLElement && root.matches('[style*="/avatars/"], [data-dm-flair-bg-avatar-applied]')) {
+        backgrounds.add(root);
+    }
+    root.querySelectorAll<HTMLElement>('[style*="/avatars/"], [data-dm-flair-bg-avatar-applied]')
+        .forEach(element => backgrounds.add(element));
+    for (const el of backgrounds) {
+        const bg = el.style.backgroundImage;
+        const m = bg.match(/\/avatars\/(\d{17,20})\//);
+        const userId = m?.[1] ?? el.dataset.dmFlairAvatarUserId;
+        if (!context.anyAvatarFlair) {
+            clearBackgroundAvatar(el);
+            continue;
+        }
+        if (!userId) continue;
+        const avatarFlair = resolveFlairForUserId(userId, "avatar");
+        if (avatarFlair?.avatarAnimatedUrl) {
+            applyBackgroundAvatar(el, avatarFlair.avatarAnimatedUrl, userId, avatarFlair);
+        } else if (!context.avatarRosterPending || el.dataset.dmFlairAvatarUserId !== userId) {
+            clearBackgroundAvatar(el);
+        }
+    }
+}
+
+function scanAvatarMutations(mutations: MutationRecord[]): void {
+    const context = getAvatarScanContext();
+    const roots = new Set<ParentNode>();
+    for (const mutation of mutations) {
+        if (mutation.type === "attributes" && mutation.target instanceof HTMLImageElement) {
+            roots.add(mutation.target);
+            continue;
+        }
+        for (const node of Array.from(mutation.addedNodes)) {
+            if (node instanceof Element) roots.add(node);
+        }
+    }
+    for (const root of roots) scanAvatarSubtree(root, context);
+}
+
 function scanForPopouts(_root: ParentNode = document) {
     cleanUpLeakedRootThemes();
     if (document.hidden) return;
@@ -4187,24 +4334,25 @@ function startObserver() {
     observer = new MutationObserver(mutations => {
         try {
             if (document.hidden) return;
-            const relevant = mutations.some(tournamentMutationNeedsProfileScan);
-            if (relevant) {
-                scheduleScan();
-                setTimeout(scheduleScan, 60);
-                setTimeout(scheduleScan, 180);
-                setTimeout(scheduleScan, 360);
-            }
+            const profileRelevant = mutations.some(profileMutationNeedsScan);
+            if (profileRelevant) scheduleProfileSurfacePaint();
+
+            // Discord frequently changes avatar src in place. Paint only the
+            // changed image/subtree; the profile path above remains the only
+            // route allowed to schedule a document-wide banner scan.
+            const avatarMutations = mutations.filter(avatarMutationNeedsScan);
+            if (avatarMutations.length && !profileRelevant) scanAvatarMutations(avatarMutations);
         } catch (error) {
             console.warn("[DMProfileFlair] observer ignored during navigation:", error);
         }
     });
     if (!document.hidden) {
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(document.body, PROFILE_OBSERVER_OPTIONS);
         scanForPopouts(document);
     }
-    // Low-frequency safety net for changes the childList observer can't see
-    // (e.g. an <img src> swapped in place). 2s is plenty for animated-avatar
-    // surfaces and halves the steady-state polling cost vs the old 1s.
+    // Low-frequency safety net for route changes that do not expose a useful
+    // profile mutation. The observer handles first paint and in-place avatar
+    // updates; this is intentionally only a correctness fallback.
     rescanTimer = window.setInterval(() => {
         try {
             // TournamentMode already performs an immediate scan when toggled and
@@ -4216,7 +4364,7 @@ function startObserver() {
         } catch (error) {
             console.warn("[DMProfileFlair] scheduled scan ignored during navigation:", error);
         }
-    }, 2000);
+    }, 5000);
     refreshRosterForVisibleSurface();
 }
 
@@ -4230,6 +4378,8 @@ function stopObserver() {
     observer?.disconnect();
     observer = null;
     if (rescanTimer !== null) { clearInterval(rescanTimer); rescanTimer = null; }
+    for (const timer of profilePaintRetryTimers) window.clearTimeout(timer);
+    profilePaintRetryTimers = [];
     document.querySelectorAll("[data-dm-flair-banner-applied]").forEach(el => {
         const e = el as HTMLElement;
         e.style.removeProperty("background-image");
