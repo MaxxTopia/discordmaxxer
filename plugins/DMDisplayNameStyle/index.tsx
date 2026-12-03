@@ -774,6 +774,20 @@ function cssForProfile(profile: StyleProfile): string {
             ${outline}
             transition: color 140ms ease, text-shadow 140ms ease, filter 140ms ease;
         }
+        /* Profile Flair intentionally gives profile-card names a stronger
+         * white-text rule. Keep the display-name preset authoritative there
+         * too, without raising the specificity of every normal message name.
+         */
+        [data-dm-flair-theme-applied] [${TARGET_ATTR}][${TARGET_ATTR}],
+        [data-dm-flair-banner-applied] [${TARGET_ATTR}][${TARGET_ATTR}],
+        [class*="user-profile-popout" i] [${TARGET_ATTR}][${TARGET_ATTR}],
+        [class*="user-profile-sidebar" i] [${TARGET_ATTR}][${TARGET_ATTR}],
+        [class*="userProfilePopout" i] [${TARGET_ATTR}][${TARGET_ATTR}],
+        [class*="userProfileSidebar" i] [${TARGET_ATTR}][${TARGET_ATTR}] {
+            ${clean ? `color: ${profile.primary} !important; -webkit-text-fill-color: ${profile.primary} !important;` : `background-image: ${gradient} !important; background-clip: text !important; -webkit-background-clip: text !important; color: ${profile.primary} !important; -webkit-text-fill-color: transparent !important;`}
+            text-shadow: ${baseTextShadow} !important;
+            filter: ${smoothMotion ? "none" : "drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))"} !important;
+        }
         /* Ensure top channel/DM header title name pill stays bright, crisp white */
         [class*="titleWrapper" i] [class*="name" i],
         section[class*="title_" i] [class*="name" i],
@@ -926,7 +940,8 @@ function semanticText(element: HTMLElement): string {
 // the broad message-root fallback.
 const MESSAGE_SURFACE_SEL = '[id^="chat-messages-"], [class*="messageListItem"], [class*="messagesWrapper"], [class*="chatContent"]';
 const PROFILE_VISUAL_MARKER_SEL = '[data-dm-flair-theme-applied], [data-dm-flair-banner-applied], [data-dm-flair-banner-owner-id], [data-dm-flair-theme-owner-id]';
-const PROFILE_SURFACE_SEL = '[class*="userPopout"], [class*="user-popout"], [class*="accountPopout"], [class*="account-popout"], [class*="userProfile"], [class*="user-profile"], [class*="profileModal"], [class*="profile-modal"], [class*="profilePanel"], [class*="profile-panel"], [role="dialog"], ' + PROFILE_VISUAL_MARKER_SEL;
+const PROFILE_CONTAINER_SEL = '[class*="userPopout"], [class*="user-popout"], [class*="accountPopout"], [class*="account-popout"], [class*="userProfile"], [class*="user-profile"], [class*="profileModal"], [class*="profile-modal"], [class*="profilePanel"], [class*="profile-panel"], [role="dialog"]';
+const PROFILE_SURFACE_SEL = PROFILE_CONTAINER_SEL + ', ' + PROFILE_VISUAL_MARKER_SEL;
 const PROFILE_NAME_FALLBACK_SEL = '[class*="userText" i], [class*="user-text" i], [class*="nameTag" i], [class*="name-tag" i], [class*="profile" i] [class*="name" i], [class*="profile" i] [class*="title" i], [class*="popout" i] [class*="name" i], [class*="popout" i] [class*="title" i], [data-text-variant], [data-username], [data-display-name], [role="heading"], h1, h2';
 const PROFILE_SEMANTIC_RE = /user.?popout|account.?popout|user.?profile|profile.?modal|profile.?header|profile.?body|profile.?card|profile.?sidebar|profile.?panel|profile.?popover|full.?profile|user.?card/;
 const SCAN_DEBOUNCE_MS = 200;
@@ -1349,6 +1364,22 @@ function looksLikeProfileSurfaceElement(element: Element): boolean {
         || element.getAttribute("role") === "dialog";
 }
 
+function profileContainerForVisibilityMutation(element: Element): HTMLElement | null {
+    const container = element.closest(PROFILE_CONTAINER_SEL);
+    if (!(container instanceof HTMLElement)) return null;
+
+    // A generic Discord dialog can also match [role="dialog"]. Only treat it
+    // as a profile surface when its shape contains the normal user-card
+    // signals; named popout/profile containers are already unambiguous.
+    const className = typeof container.className === "string"
+        ? container.className.toLowerCase()
+        : "";
+    if (/user.?popout|account.?popout|user.?profile|profile.?modal|profile.?panel/.test(className)) {
+        return container;
+    }
+    return profileDialogLooksLikeUserCard(container) ? container : null;
+}
+
 function canContainDisplayNameTarget(element: Element, deep = true) {
     try {
         if (looksLikeDisplayNameElement(element) || looksLikeProfileSurfaceElement(element)) return true;
@@ -1388,7 +1419,13 @@ function scanRootForMutation(mutation: MutationRecord): ParentNode | null {
         // queries across large message/profile surfaces.
         if (mutation.attributeName === "class"
             || mutation.attributeName === "aria-label"
-            || mutation.attributeName === "aria-hidden") return null;
+            || mutation.attributeName === "aria-hidden") {
+            // Discord often keeps the popout mounted and reveals it by
+            // toggling a class/aria-hidden flag. Rescan only that small
+            // profile container so generic Discord churn stays cheap while a
+            // newly visible popout still receives its name style.
+            return profileContainerForVisibilityMutation(target);
+        }
 
         // Non-class identity changes can affect a profile target's owner
         // without changing its selector, so reconcile only its containing

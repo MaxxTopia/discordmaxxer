@@ -1,5 +1,36 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — restore profile-card display-name styling
+
+- **Scope**: fix the regression where rich display-name styling appeared in
+  messages and the bottom-left account panel but profile popouts and the
+  profile sidebar showed plain default names. No messages were sent, no files
+  were uploaded, and no external writes were performed.
+- **Root cause**: the display-name observer could miss a Discord profile card
+  that was revealed by a class or ARIA visibility mutation. After the card was
+  found, DMProfileFlair's higher-specificity `!important` white-text rule
+  still overrode DMDisplayNameStyle's gradient in the popout and sidebar.
+- **Implemented locally**: rescan only the affected profile container for
+  visibility mutations, while preserving the cheap mutation routing for other
+  Discord churn. Added a narrowly scoped, higher-specificity override for
+  names inside profile cards so the selected per-user preset remains
+  authoritative without increasing specificity for every normal message name.
+- **Build gates**: `pnpm test`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all pass with zero rebrand warnings.
+- **Runtime gate**: the verified candidate reloaded with `Ctrl+R`; the visible
+  profile sidebar and opened profile popout both show the aurora name style.
+  CDP computed-style checks found the target names with `data-dm-display-name-style="aurora"`,
+  transparent text fill, text clipping, and the expected gradient even inside
+  the Profile Flair surface.
+- **Release state**: source is still an uncommitted local change on
+  `codex/display-name-opt-20261202`; the candidate has not been pushed,
+  tagged, published, or installed for users. The canonical dirty checkout
+  remains untouched.
+- **Best next step**: commit this focused fix, then have Diggy confirm the
+  popout/sidebar styling on the target PC. Publish only after explicit release
+  authorization.
+
 ## 2026-12-03 — manual candidate acceptance: native image preview
 
 - **Scope**: verify the rebuilt candidate's startup, Tournament Mode toggle,
