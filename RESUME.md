@@ -1,5 +1,54 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — display-name foreground-cost optimization candidate
+
+- **Scope**: apply and measure a narrow normal-mode performance optimization
+  in the isolated candidate. No messages were sent, no files were uploaded,
+  no calls or screenshares were started, and no external service or account
+  setting was changed.
+- **Implemented locally**: the rich display-name path keeps its existing
+  keyframes, colors, filters, text shadows, ornaments, and timing, but no
+  longer forces a compositor layer on every visible name (`will-change:
+  auto`); the opt-in smooth path still hints only its opacity animation.
+  Mutation routing now uses cheap name/profile markers, debounces scans to
+  200 ms, ignores unrelated class/ARIA churn, avoids deep queries for removed
+  nodes, and only inspects added subtrees that can contain a target. The full
+  `shouldApply()` path remains authoritative for styling and per-user identity.
+- **Build and source gates**: `git diff --check`, `pnpm test`, `pnpm build`,
+  strict `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`,
+  `node overlay-scripts/verify-build.mjs`, and `pnpm verifyPlugins` all pass.
+  The generated manifest matches this checkout and includes the required
+  attachment-preview, native media-viewer, startup-recovery, and per-user
+  badge-isolation contracts.
+- **Runtime gate**: the verified isolated launcher selected this candidate's
+  staged overlay (`0.7.165-269b80c1128f-aa6d847bc29b5f3c`), reached
+  `renderer-ready` on attempt 1, and the normal Friends surface showed two
+  styled names. A final CDP probe confirmed both use the original
+  `dm-display-name-shimmer` animation; computed `will-change` is `auto`, with
+  no animation/keyframe or visual-filter replacement.
+- **Matched attribution evidence**: the visible 45-second post-patch runs
+  measured about 52.4% renderer CPU, 39.5–40.6% GPU-process CPU, and
+  425–430 ms/s page task time with the rich path enabled. The matching
+  plugin-off pass measured 28.9% renderer CPU, 24.9% GPU-process CPU, and
+  228 ms/s page task time. Compared with the pre-patch enabled run (51.5%
+  renderer, 39.6% GPU, 482 ms/s task), the measurable benefit is lower page
+  task work (roughly 10–12%); renderer/GPU totals are effectively unchanged
+  within run-to-run variance. Four rich animations remain active, so this is
+  not the visually-different opacity-only path.
+- **Remaining acceptance gates**: manual Tournament Mode, cursor feel,
+  minimize/restore, image/video composer preview, and an actual screenshare
+  still need testing on the target PC. The latter two can stage/transmit user
+  data, so they were deliberately not initiated by automation. This patch
+  does not claim to fix the separate attachment-preview or screenshare issue.
+- **Release state**: local candidate only on
+  `codex/display-name-opt-20261202`; canonical dirty checkout remains
+  untouched. This candidate is not pushed, tagged, published, or installed
+  for users.
+- **Best next step**: Diggy manually accepts the candidate's rich-name feel
+  and the two media/capture gates; if those pass, review the focused commit
+  and authorize a separate release workflow. If they fail, revert only this
+  candidate commit and keep the canonical checkout unchanged.
+
 ## 2026-12-03 — isolated-candidate acceptance pass
 
 - **Scope**: read-only on-PC acceptance of the isolated display-name

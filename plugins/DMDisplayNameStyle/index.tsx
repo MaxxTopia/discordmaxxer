@@ -766,10 +766,11 @@ function cssForProfile(profile: StyleProfile): string {
             text-underline-offset: 2px;
             text-shadow: ${baseTextShadow};
             filter: ${smoothMotion ? "none" : "drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))"};
-            /* Keep the original visual path intact while allowing Chromium to
-             * retain a composited layer for motion-capable names. This does
-             * not change the pixels or replace the rich keyframes. */
-            will-change: ${smoothMotion ? "opacity" : "transform, filter, background-position, opacity"};
+            /* The rich path keeps its original pixels without forcing a
+             * compositor layer for every visible name. The browser can still
+             * promote an element when it helps; smooth mode only hints at the
+             * opacity property it actually animates. */
+            will-change: ${smoothMotion ? "opacity" : "auto"};
             ${outline}
             transition: color 140ms ease, text-shadow 140ms ease, filter 140ms ease;
         }
@@ -810,7 +811,7 @@ function cssForProfile(profile: StyleProfile): string {
             clip-path: polygon(48% 0, 63% 22%, 84% 34%, 73% 49%, 96% 61%, 83% 84%, 62% 100%, 31% 97%, 13% 82%, 7% 63%, 26% 48%, 34% 29%, 41% 17%);
             filter: drop-shadow(0 0 .12em var(--dm-name-primary, ${profile.primary}));
             transform-origin: 50% 100%;
-            will-change: ${smoothMotion ? "opacity" : "transform, filter, opacity"};
+            will-change: ${smoothMotion ? "opacity" : "auto"};
         }
         ${ornamentSelector("spark")} {
             content: "";
@@ -822,7 +823,7 @@ function cssForProfile(profile: StyleProfile): string {
             background: linear-gradient(135deg, var(--dm-name-highlight, ${profile.highlight}), var(--dm-name-primary, ${profile.primary}) 52%, var(--dm-name-secondary, ${profile.secondary}));
             clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
             filter: drop-shadow(0 0 .1em var(--dm-name-primary, ${profile.primary}));
-            will-change: ${smoothMotion ? "opacity" : "transform, filter, opacity"};
+            will-change: ${smoothMotion ? "opacity" : "auto"};
         }
         [${TARGET_ATTR}][${ORNAMENT_ATTR}="flame"][${MOTION_ATTR}="flicker"]::after,
         ${previewMotion("flicker")}[data-dm-display-name-preview-ornament="flame"]::after {
@@ -928,6 +929,7 @@ const PROFILE_VISUAL_MARKER_SEL = '[data-dm-flair-theme-applied], [data-dm-flair
 const PROFILE_SURFACE_SEL = '[class*="userPopout"], [class*="user-popout"], [class*="accountPopout"], [class*="account-popout"], [class*="userProfile"], [class*="user-profile"], [class*="profileModal"], [class*="profile-modal"], [class*="profilePanel"], [class*="profile-panel"], [role="dialog"], ' + PROFILE_VISUAL_MARKER_SEL;
 const PROFILE_NAME_FALLBACK_SEL = '[class*="userText" i], [class*="user-text" i], [class*="nameTag" i], [class*="name-tag" i], [class*="profile" i] [class*="name" i], [class*="profile" i] [class*="title" i], [class*="popout" i] [class*="name" i], [class*="popout" i] [class*="title" i], [data-text-variant], [data-username], [data-display-name], [role="heading"], h1, h2';
 const PROFILE_SEMANTIC_RE = /user.?popout|account.?popout|user.?profile|profile.?modal|profile.?header|profile.?body|profile.?card|profile.?sidebar|profile.?panel|profile.?popover|full.?profile|user.?card/;
+const SCAN_DEBOUNCE_MS = 200;
 
 function profileDialogLooksLikeUserCard(element: HTMLElement): boolean {
     if (scanMemo?.profileDialog.has(element)) return scanMemo.profileDialog.get(element)!;
@@ -1320,14 +1322,41 @@ function queueScanRoot(root: ParentNode) {
     pendingScanRoots.add(root);
 }
 
-function canContainDisplayNameTarget(element: Element) {
+function hasDisplayNameDataMarker(element: Element): boolean {
+    return element.hasAttribute("data-text-variant")
+        || element.hasAttribute("data-username")
+        || element.hasAttribute("data-display-name")
+        || element.hasAttribute("data-profile-display-name")
+        || element.hasAttribute("data-name");
+}
+
+function looksLikeDisplayNameElement(element: Element): boolean {
+    if (hasDisplayNameDataMarker(element)) return true;
+    const className = typeof element.className === "string"
+        ? element.className.toLowerCase()
+        : "";
+    return /username|displayname|user.?tag|user.?text|namecontainer|nametag|paneltitlecontainer|(?:^|[-_])(name|title)(?:[-_]|$)/.test(className)
+        || element.getAttribute("role") === "heading"
+        || element.tagName === "H1"
+        || element.tagName === "H2";
+}
+
+function looksLikeProfileSurfaceElement(element: Element): boolean {
+    const className = typeof element.className === "string"
+        ? element.className.toLowerCase()
+        : "";
+    return /user.?popout|account.?popout|user.?profile|profile.?modal|profile.?panel|profile.?card|profile.?sidebar/.test(className)
+        || element.getAttribute("role") === "dialog";
+}
+
+function canContainDisplayNameTarget(element: Element, deep = true) {
     try {
+        if (looksLikeDisplayNameElement(element) || looksLikeProfileSurfaceElement(element)) return true;
+        if (!deep) return false;
         return element.matches(candidateSelector())
             || element.matches(PROFILE_NAME_FALLBACK_SEL)
             || element.querySelector(candidateSelector()) !== null
-            || element.querySelector(PROFILE_NAME_FALLBACK_SEL) !== null
-            || element.matches(PROFILE_SURFACE_SEL)
-            || element.querySelector(PROFILE_SURFACE_SEL) !== null;
+            || element.querySelector(PROFILE_NAME_FALLBACK_SEL) !== null;
     } catch {
         return false;
     }
@@ -1344,21 +1373,24 @@ function scanRootForMutation(mutation: MutationRecord): ParentNode | null {
         // scoped pass when we previously styled it so the old attributes are
         // removed without falling back to a document-wide scan.
         if (target.hasAttribute(TARGET_ATTR)
-            || target.matches(candidateSelector())
-            || target.matches(PROFILE_NAME_FALLBACK_SEL)
-            || target.matches(PROFILE_SURFACE_SEL)
-            || target.matches(MESSAGE_SURFACE_SEL)) return target;
-        // Non-class owner/visibility changes can affect a profile target's
-        // identity without changing the element's selector, so reconcile the
-        // containing profile surface. Class changes are handled by the direct
-        // and targeted-subtree checks below instead of rescanning the whole
-        // message/profile surface for unrelated class churn.
-        if (mutation.attributeName !== "class") {
-            const profileSurface = target.closest(PROFILE_SURFACE_SEL);
-            if (profileSurface) return profileSurface;
-        }
-        if (target.closest(PROFILE_SURFACE_SEL) && canContainDisplayNameTarget(target)) return target;
-        if (target.closest(MESSAGE_SURFACE_SEL) && canContainDisplayNameTarget(target)) return target;
+            || looksLikeDisplayNameElement(target)
+            || looksLikeProfileSurfaceElement(target)) return target;
+
+        // Discord toggles classes and accessibility attributes frequently on
+        // unrelated buttons, rows, and list containers. Those mutations do
+        // not change a display-name target and must not trigger deep selector
+        // queries across large message/profile surfaces.
+        if (mutation.attributeName === "class"
+            || mutation.attributeName === "aria-label"
+            || mutation.attributeName === "aria-hidden") return null;
+
+        // Non-class identity changes can affect a profile target's owner
+        // without changing its selector, so reconcile only its containing
+        // surface. The full shouldApply() path still decides what is styled.
+        const profileSurface = target.closest(PROFILE_SURFACE_SEL);
+        if (profileSurface) return target;
+        const messageSurface = target.closest(MESSAGE_SURFACE_SEL);
+        if (messageSurface && canContainDisplayNameTarget(target, false)) return target;
         return null;
     }
 
@@ -1370,12 +1402,8 @@ function scanRootForMutation(mutation: MutationRecord): ParentNode | null {
         if (node instanceof Element && canContainDisplayNameTarget(node)) return node;
     }
 
-    if (target.matches(candidateSelector())
-        || target.matches(PROFILE_NAME_FALLBACK_SEL)
-        || target.matches(PROFILE_SURFACE_SEL)
-        || target.matches(MESSAGE_SURFACE_SEL)
-        || target.hasAttribute(TARGET_ATTR)) return target;
-    return canContainDisplayNameTarget(target) ? target : null;
+    if (target.hasAttribute(TARGET_ATTR) || looksLikeDisplayNameElement(target)) return target;
+    return null;
 }
 
 function scheduleScan(root: ParentNode = document) {
@@ -1391,7 +1419,9 @@ function scheduleScan(root: ParentNode = document) {
     queueScanRoot(root);
     if (scanRaf || !document.body) return;
     const now = performance.now();
-    const delay = Math.max(0, 100 - (now - lastScanTime));
+    // Keep Discord's high-frequency DOM churn out of the render loop while
+    // keeping name hydration responsive after a message/profile is mounted.
+    const delay = Math.max(0, SCAN_DEBOUNCE_MS - (now - lastScanTime));
     scanRaf = window.setTimeout(() => {
         try {
             scanRaf = 0;
