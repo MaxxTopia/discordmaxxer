@@ -37,6 +37,12 @@ export function registerStartupRecoveryHandlers(handlers: StartupRecoveryHandler
 export function createSplashWindow(startMinimized = false) {
     splash = new BrowserWindow({
         ...SplashProps,
+        // The splash is resized to the full work area below. Keep the native
+        // surface opaque from its first frame so Windows cannot reveal the
+        // desktop or a previous Discord frame while splash.html is painting.
+        // The branded HTML still owns the visible gradient and centered card.
+        transparent: false,
+        backgroundColor: "#101018",
         show: !startMinimized,
         webPreferences: {
             preload: join(__dirname, "splashPreload.js")

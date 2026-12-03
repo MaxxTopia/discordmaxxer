@@ -10,6 +10,7 @@
 
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs } from "@utils/constants";
+import { createAndAppendStyle } from "@utils/css";
 import definePlugin from "@utils/types";
 import { saveFile } from "@utils/web";
 import { ContextMenuApi, Menu, React } from "@webpack/common";
@@ -26,6 +27,69 @@ type ImageMenuActions = {
 };
 
 let imageContextMenuHandler: ((event: MouseEvent) => void) | null = null;
+let mediaViewerObserver: MutationObserver | null = null;
+let mediaViewerRefreshTimer: number | null = null;
+let mediaViewerStyle: HTMLStyleElement | null = null;
+let mediaViewerRefreshScheduled = false;
+
+const MEDIA_VIEWER_SELECTOR = [
+    '[role="dialog"]',
+    '[class*="mediaViewer" i]',
+    '[class*="imageModal" i]'
+].join(",");
+const MEDIA_VIEWER_OVERLAY_CLASS = "dm-image-viewer-load-state";
+
+const MEDIA_VIEWER_CSS = `
+    .${MEDIA_VIEWER_OVERLAY_CLASS} {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        place-items: center;
+        gap: 10px;
+        pointer-events: none;
+        color: #f7f4ff;
+        background: radial-gradient(circle at center, rgba(16, 10, 30, 0.16), rgba(4, 5, 10, 0.18));
+        opacity: 1;
+        transition: opacity 120ms ease, visibility 120ms ease;
+    }
+    .${MEDIA_VIEWER_OVERLAY_CLASS}[data-state="ready"] {
+        opacity: 0;
+        visibility: hidden;
+    }
+    .${MEDIA_VIEWER_OVERLAY_CLASS}[data-state="error"] {
+        background: radial-gradient(circle at center, rgba(40, 12, 50, 0.3), rgba(4, 5, 10, 0.34));
+    }
+    .${MEDIA_VIEWER_OVERLAY_CLASS} .dm-image-viewer-load-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 9px;
+        min-width: 150px;
+        padding: 16px 20px;
+        border: 1px solid rgba(226, 91, 255, 0.34);
+        border-radius: 14px;
+        background: rgba(17, 10, 32, 0.86);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.38), 0 0 28px rgba(226, 91, 255, 0.12);
+        font: 600 13px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        text-align: center;
+    }
+    .${MEDIA_VIEWER_OVERLAY_CLASS} .dm-image-viewer-spinner {
+        width: 28px;
+        height: 28px;
+        border: 3px solid rgba(255, 255, 255, 0.2);
+        border-top-color: #e25bff;
+        border-right-color: #6d7cff;
+        border-radius: 50%;
+        animation: dm-image-viewer-spin 700ms linear infinite;
+    }
+    .${MEDIA_VIEWER_OVERLAY_CLASS}[data-state="error"] .dm-image-viewer-spinner {
+        display: none;
+    }
+    @keyframes dm-image-viewer-spin {
+        to { transform: rotate(360deg); }
+    }
+`;
 
 // Discord can dispatch events from a different DOM realm, especially from
 // the fullscreen media viewer. Cross-realm instanceof checks are unreliable.
@@ -36,6 +100,112 @@ function domElementFromTarget(target: EventTarget | null): Element | null {
 
 function isImageElement(value: Element | null): value is HTMLImageElement {
     return value?.tagName?.toLowerCase() === "img";
+}
+
+function mediaElementIsReady(element: HTMLImageElement | HTMLVideoElement) {
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return false;
+
+    if (element instanceof HTMLImageElement) {
+        return element.complete && element.naturalWidth > 0;
+    }
+
+    return element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+}
+
+function mediaElementFailed(element: HTMLImageElement | HTMLVideoElement) {
+    if (element instanceof HTMLImageElement) {
+        return element.complete && element.naturalWidth === 0 && Boolean(element.currentSrc || element.src);
+    }
+
+    return Boolean(element.error);
+}
+
+function isMediaViewerRoot(element: Element) {
+    if (!(element instanceof HTMLElement)) return false;
+    if (element.matches('[class*="mediaViewer" i], [class*="imageModal" i]')) return true;
+
+    // Keep generic dialogs untouched. Profile popouts and settings dialogs can
+    // also contain images, but Discord's native viewer is explicitly labeled.
+    const label = `${element.getAttribute("aria-label") ?? ""} ${element.textContent?.slice(0, 160) ?? ""}`;
+    if (/media viewer|image viewer/i.test(label) && Boolean(element.querySelector("img, video"))) return true;
+
+    // Some Discord builds expose only a generic dialog role while the viewer
+    // is entering. A close control plus a real media node is specific enough
+    // to distinguish it from profile popouts and settings surfaces.
+    const hasMedia = Boolean(element.querySelector("img, video"));
+    const hasCloseControl = Array.from(element.querySelectorAll("button, [role='button']"))
+        .some(control => /close/i.test(`${control.getAttribute("aria-label") ?? ""} ${control.textContent ?? ""}`));
+    return hasMedia && hasCloseControl;
+}
+
+function ensureMediaViewerOverlay(root: HTMLElement) {
+    let overlay = root.querySelector<HTMLElement>(`.${MEDIA_VIEWER_OVERLAY_CLASS}`);
+    if (overlay) return overlay;
+
+    overlay = document.createElement("div");
+    overlay.className = MEDIA_VIEWER_OVERLAY_CLASS;
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-live", "polite");
+    overlay.innerHTML = `
+        <div class="dm-image-viewer-load-card">
+            <span class="dm-image-viewer-spinner" aria-hidden="true"></span>
+            <span class="dm-image-viewer-load-label">Loading image...</span>
+        </div>
+    `;
+    root.appendChild(overlay);
+    return overlay;
+}
+
+function refreshMediaViewerState() {
+    mediaViewerRefreshScheduled = false;
+    const roots = Array.from(document.querySelectorAll<HTMLElement>(MEDIA_VIEWER_SELECTOR)).filter(isMediaViewerRoot);
+
+    for (const root of roots) {
+        const media = Array.from(root.querySelectorAll<HTMLImageElement | HTMLVideoElement>("img, video"));
+        if (media.length === 0) continue;
+
+        const ready = media.some(mediaElementIsReady);
+        const failed = !ready && media.every(mediaElementFailed);
+        const state = failed ? "error" : ready ? "ready" : "loading";
+        const overlay = ensureMediaViewerOverlay(root);
+        overlay.dataset.state = state;
+
+        const label = overlay.querySelector<HTMLElement>(".dm-image-viewer-load-label");
+        if (label) label.textContent = failed ? "Image could not be loaded" : "Loading image...";
+    }
+}
+
+function scheduleMediaViewerRefresh() {
+    if (mediaViewerRefreshScheduled) return;
+    mediaViewerRefreshScheduled = true;
+    requestAnimationFrame(refreshMediaViewerState);
+}
+
+function startMediaViewerLoadingState() {
+    mediaViewerStyle?.remove();
+    mediaViewerStyle = createAndAppendStyle(MEDIA_VIEWER_CSS);
+    mediaViewerObserver?.disconnect();
+    mediaViewerObserver = new MutationObserver(scheduleMediaViewerRefresh);
+    mediaViewerObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["src", "poster", "aria-label"]
+    });
+    mediaViewerRefreshTimer = window.setInterval(scheduleMediaViewerRefresh, 250);
+    scheduleMediaViewerRefresh();
+}
+
+function stopMediaViewerLoadingState() {
+    mediaViewerObserver?.disconnect();
+    mediaViewerObserver = null;
+    if (mediaViewerRefreshTimer !== null) window.clearInterval(mediaViewerRefreshTimer);
+    mediaViewerRefreshTimer = null;
+    mediaViewerRefreshScheduled = false;
+    document.querySelectorAll(`.${MEDIA_VIEWER_OVERLAY_CLASS}`).forEach(node => node.remove());
+    mediaViewerStyle?.remove();
+    mediaViewerStyle = null;
 }
 
 function imageFromTarget(target: EventTarget | null): HTMLImageElement | null {
@@ -240,11 +410,14 @@ export default definePlugin({
         };
 
         window.addEventListener("contextmenu", imageContextMenuHandler, true);
+        startMediaViewerLoadingState();
     },
 
     stop() {
-        if (!imageContextMenuHandler) return;
-        window.removeEventListener("contextmenu", imageContextMenuHandler, true);
+        if (imageContextMenuHandler) {
+            window.removeEventListener("contextmenu", imageContextMenuHandler, true);
+        }
         imageContextMenuHandler = null;
+        stopMediaViewerLoadingState();
     }
 });

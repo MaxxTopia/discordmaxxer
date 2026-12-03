@@ -6142,3 +6142,47 @@ Release/proof boundary:
 - Best next action: review this isolated diff, authorize the push if desired,
   then dispatch each repaired watcher once and verify one direct DM per new or
   changed finding, with no repeat DM while the issue body is unchanged.
+
+## 2026-12-03 - media-viewer and startup-cover hardening candidate
+
+- **Scope**: implement the first two priority repairs from the user-facing
+  review: prevent Discord's native image/video viewer from presenting a blank
+  dark surface while media is resolving, and prevent the desktop or an older
+  Discord frame from showing through the Discordmaxxer startup splash.
+- **Source changes**: `plugins/DMImageContext/index.tsx` adds a narrowly
+  identified native-media-viewer loading state with a nonblocking branded
+  spinner and an explicit load-error state. It tracks viewer DOM changes and
+  hides the state only after a visible image or video has usable media data.
+  `src/main/splash.ts` keeps the full-work-area startup cover natively opaque
+  from its first frame while preserving the existing Discordmaxxer HTML splash.
+- **Priority audit**: Quick Toggles are already exposed through the DM Hub
+  button, DMWelcome already contains the local guided tour, and the existing
+  display-name/performance and Tournament Mode visibility work remains in
+  place. No speculative rewrite was made to those surfaces.
+- **Verification**: `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all passed. The cold source launch
+  used `overlay-scripts/launch-verified.mjs` from this candidate; its startup
+  log recorded Vencord preparation ready, the renderer reveal, and
+  `renderer-ready` with no startup-timeout, startup-recovery, or navigation
+  failure. CUA runtime evidence showed the candidate reaching the populated
+  Friends surface without desktop bleed, and the native viewer showing the
+  opened image rather than the prior blank/dark first frame.
+- **Evidence boundary**: the viewer after screenshot used an already-cached
+  image, so it proves the ready path but does not visually capture the new
+  spinner under a slow network or the error state. A fresh signed-in DM
+  image/video send, deletion/removal, and a real screenshare recipient check
+  remain human acceptance gates. The branded splash card was not captured by
+  the UI automation because this candidate passed the splash window before
+  the screenshot call completed; the opaque intermediate surface and final
+  ready surface were captured, while the source/build contract is verified.
+- **Release boundary**: this remains local only on
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202`, branch
+  `codex/display-name-opt-20261202`, based at `3023692`. The intended source
+  edits are not pushed, published, or installed over the canonical checkout;
+  unrelated untracked benchmark and launch artifacts remain untouched.
+- **Best next action**: have Diggy test a new image and video in a DM and
+  open both in Tournament Mode, then test screenshare with a recipient. If
+  those pass, make a separate explicit publish decision; if a test fails,
+  capture that one exact runtime surface and its startup/renderer log before
+  changing the candidate.
