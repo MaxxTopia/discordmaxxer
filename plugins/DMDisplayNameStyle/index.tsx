@@ -762,6 +762,10 @@ function cssForProfile(profile: StyleProfile): string {
             text-underline-offset: 2px;
             text-shadow: ${baseTextShadow};
             filter: ${smoothMotion ? "none" : "drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))"};
+            /* Keep the original visual path intact while allowing Chromium to
+             * retain a composited layer for motion-capable names. This does
+             * not change the pixels or replace the rich keyframes. */
+            will-change: ${smoothMotion ? "opacity" : "transform, filter, background-position, opacity"};
             ${outline}
             transition: color 140ms ease, text-shadow 140ms ease, filter 140ms ease;
         }
@@ -802,6 +806,7 @@ function cssForProfile(profile: StyleProfile): string {
             clip-path: polygon(48% 0, 63% 22%, 84% 34%, 73% 49%, 96% 61%, 83% 84%, 62% 100%, 31% 97%, 13% 82%, 7% 63%, 26% 48%, 34% 29%, 41% 17%);
             filter: drop-shadow(0 0 .12em var(--dm-name-primary, ${profile.primary}));
             transform-origin: 50% 100%;
+            will-change: ${smoothMotion ? "opacity" : "transform, filter, opacity"};
         }
         ${ornamentSelector("spark")} {
             content: "";
@@ -813,6 +818,7 @@ function cssForProfile(profile: StyleProfile): string {
             background: linear-gradient(135deg, var(--dm-name-highlight, ${profile.highlight}), var(--dm-name-primary, ${profile.primary}) 52%, var(--dm-name-secondary, ${profile.secondary}));
             clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
             filter: drop-shadow(0 0 .1em var(--dm-name-primary, ${profile.primary}));
+            will-change: ${smoothMotion ? "opacity" : "transform, filter, opacity"};
         }
         [${TARGET_ATTR}][${ORNAMENT_ATTR}="flame"][${MOTION_ATTR}="flicker"]::after,
         ${previewMotion("flicker")}[data-dm-display-name-preview-ornament="flame"]::after {
@@ -1763,7 +1769,7 @@ const settings = definePluginSettings({
     smoothMotion: {
         type: OptionType.BOOLEAN,
         description: "Use a compositor-friendly motion path that keeps the animation while avoiding continuous filter and text-shadow repaints. Turn this off only if you prefer the original richer glow animation.",
-        default: true,
+        default: false,
         onChange: () => refresh()
     },
     styleOtherNames: {

@@ -1,5 +1,47 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — visual-preserving display-name motion experiment
+
+- **Scope**: attempt to reduce normal-mode CPU without dimming, simplifying, or
+  otherwise changing the animated display-name effect.
+- **Implemented locally**: the rich keyframes remain the default path in this
+  candidate (`smoothMotion` defaults to `false`). The existing `filter`,
+  `text-shadow`, `background-position`, ornament transforms, colors, and
+  motion timing are unchanged. `will-change` hints were added only to the
+  existing animated label and ornament layers; no opacity-only replacement was
+  used for this experiment.
+- **Visual check**: the focused candidate rendered the original rich shimmer
+  path (`dm-display-name-shimmer`) with a live filter and text shadow. A CDP
+  probe that removed the hints changed only computed `will-change` from the
+  requested layer properties to `auto`; the animation name, filter, and text
+  shadow remained the same. A temporary `translateZ(0)` promotion probe was
+  also tested and was removed because it increased measured CPU.
+- **Performance result**: with the candidate visible and focused, a read-only
+  20-second process-family sample measured a 9.50% median Task Manager-style
+  total CPU estimate with hints enabled versus 10.00% with hints disabled;
+  p95 was 12.38% versus 13.50%. The difference is too small and noisy to
+  claim a meaningful offload. The earlier opacity-only path remains faster,
+  but it visibly changes the effect and is not acceptable as the default for
+  this request.
+- **Verification**: `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`,
+  `node overlay-scripts/verify-build.mjs`, `git diff --check`, verified local
+  startup, focused visual inspection, and the read-only CDP/process probes
+  passed. No message was sent, no account data was changed, and no release
+  or live deployment was performed.
+- **Release boundary**: this experiment is isolated in
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` on
+  `codex/display-name-opt-20261202`; the canonical dirty checkout remains
+  untouched. It is a local candidate only and is not pushed, published, or
+  installed for users.
+- **Conclusion**: exact rich visual fidelity cannot be converted into a
+  large CPU reduction by compositor hints alone because the expensive part is
+  the per-frame filter/text-shadow repaint. A materially larger reduction
+  requires a different rendering model or a deliberate visual tradeoff.
+- **Best next step**: keep the rich path for the user's acceptance test, then
+  choose between preserving the effect as-is, making the faster path an
+  explicit opt-in, or designing a separate higher-risk renderer experiment.
+
 ## 2026-12-02 — isolated display-name animation performance candidate
 
 - **Scope**: profile the published v0.7.165 client before attempting a GPU
