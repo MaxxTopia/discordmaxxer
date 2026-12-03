@@ -49,6 +49,39 @@
   and authorize a separate release workflow. If they fail, revert only this
   candidate commit and keep the canonical checkout unchanged.
 
+## 2026-12-03 — safe runtime acceptance checks
+
+- **Scope**: run reversible, read-only acceptance checks against the isolated
+  candidate on this PC. The candidate was launched with the verified staged
+  overlay, reached `renderer-ready` on attempt 1, and was stopped afterward.
+  No messages were sent, no files were selected or uploaded, and no call or
+  screenshare was started.
+- **Tournament Mode**: the original persisted state was off. Turning the mode
+  on through the plugin restart published the expected root markers and a
+  5,959-character reduced-cost stylesheet; the stylesheet paused decorative
+  animation clocks while explicitly keeping dialog/media-viewer animations
+  running. Turning it back off removed the markers and stylesheet and restored
+  the original off setting. The page stayed visible and focused throughout.
+- **Minimize/restore**: the validated candidate main window reported the
+  expected hidden/hidden-focus state after minimize (`document.hidden=true`,
+  `visibilityState=hidden`, `hasFocus=false`) and returned to
+  visible/focused after restore. A 2.5-second post-check captured zero page or
+  console errors.
+- **Native composer surface**: opening the existing self-DM exposed Discord's
+  native multi-file input with zero selected files and native attachment
+  removal controls. The DMEmoji fallback host was absent. This confirms the
+  composer surface is mounted, but the actual image/video preview still needs
+  a user-approved file-selection test and is intentionally not claimed here.
+- **Release boundary**: the candidate remains local-only on
+  `codex/display-name-opt-20261202`; the canonical dirty checkout remains
+  untouched. No push, tag, publication, installation, or external message was
+  made. The debug launcher and candidate processes are stopped.
+- **Best next step**: Diggy should visually compare rich-name cursor feel and
+  normal/Tournament CPU, then explicitly approve a harmless image/video
+  selection and recipient screenshare test if those gates are still desired.
+  Only after those results should the focused commit be considered for a
+  separate release review.
+
 ## 2026-12-03 — isolated-candidate acceptance pass
 
 - **Scope**: read-only on-PC acceptance of the isolated display-name
