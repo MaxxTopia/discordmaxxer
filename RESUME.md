@@ -1,5 +1,29 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — manual candidate acceptance: native image preview
+
+- **Scope**: verify the rebuilt candidate's startup, Tournament Mode toggle,
+  and native Discord attachment-preview path without sending a message or
+  starting a call.
+- **Passed**: the candidate reached `renderer-ready` on startup attempt 1;
+  Tournament Mode enabled and disabled with the expected toasts while the
+  panel stayed intact; the native DM composer accepted the local fixture
+  `static/views/dm-logo.png`, displayed a nonblank `Preview dm-logo.png`
+  thumbnail and filename before send, and removed it successfully.
+- **Fixture boundary**: the user-provided temporary screenshot path was no
+  longer present on this PC, so Windows reported `File not found`. No user
+  attachment was transmitted and no message was sent.
+- **Unproven**: no local video fixture was available in the checkout, and no
+  screenshare/call was initiated because that would transmit the desktop to a
+  recipient. Video and screenshare remain separate user/device gates.
+- **Release state**: the candidate remains local-only at `59f4747` on
+  `codex/display-name-opt-20261202`; it is not pushed, tagged, published, or
+  installed for users. The canonical dirty checkout remains untouched.
+- **Best next step**: if Diggy wants release, explicitly authorize the
+  package/push/publish after deciding whether the unverified video/screenshare
+  gates are acceptable; otherwise provide a real local video fixture and a
+  controlled recipient-side capture test.
+
 ## 2026-12-03 — matched mutation-route A/B follow-up
 
 - **Scope**: continue the normal-mode display-name optimization after the first
