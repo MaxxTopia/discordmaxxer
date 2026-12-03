@@ -6186,3 +6186,29 @@ Release/proof boundary:
   those pass, make a separate explicit publish decision; if a test fails,
   capture that one exact runtime surface and its startup/renderer log before
   changing the candidate.
+
+## 2026-12-03 - candidate read-only acceptance follow-up
+
+- **Runtime evidence**: the running isolated candidate opened an existing
+  native Discord image through the Media Viewer. The viewer exposed its
+  modal/Close surface and rendered the image content instead of leaving the
+  blank dark surface reported earlier; it then closed cleanly. This is a
+  ready-path check on an existing attachment, not proof of a slow-network
+  spinner or error-state rendering.
+- **Surface checks**: the Discordmaxxer Quick Toggles panel opened and exposed
+  Video Background, Theme Flair, Display Name Style, Tournament Mode, Compact
+  View, Mass-Delete, Profile Badge, and the settings/tour entry points. The
+  viewed profile also exposed `MAXXER++ Supporter`, which is evidence that the
+  badge is attached to the viewed account surface rather than copied into the
+  global account panel.
+- **Safety boundary**: no file was uploaded, sent, deleted, removed, or
+  screenshared, and no external Discord message or publication was performed.
+  Fresh signed-in DM image/video send plus deletion/removal and a real
+  recipient screenshare remain user/device acceptance gates.
+- **Current boundary**: candidate commit `e96f705` remains local and unpushed
+  on `codex/display-name-opt-20261202`; the canonical dirty checkout and
+  unrelated untracked benchmark/launch artifacts remain untouched.
+- **Best next action**: Diggy should send one fresh image and one fresh video
+  in a DM, open each in the viewer with Tournament Mode enabled, then run the
+  recipient screenshare test. After those pass, decide explicitly whether to
+  publish this candidate.
