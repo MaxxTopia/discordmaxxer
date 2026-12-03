@@ -1,5 +1,44 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — matched mutation-route A/B follow-up
+
+- **Scope**: continue the normal-mode display-name optimization after the first
+  renderer attribution result failed to show a whole-client CPU reduction. No
+  messages were sent, no files were uploaded, and no calls, screenshares, or
+  external writes were performed.
+- **Implemented locally**: `canContainDisplayNameTarget()` now performs its
+  expensive descendant selector searches only when the added subtree is inside
+  a known message or profile surface. Direct display-name/profile markers and
+  the authoritative styling path are unchanged, so unrelated Discord portal,
+  navigation, and overlay mutations no longer pay for deep searches.
+- **Source/build gates**: the disposable route worktree passed `git diff
+  --check`, `pnpm test`, strict `DM_STRICT_REBRAND=1
+  DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs`. The isolated candidate then passed
+  `pnpm test`, `pnpm build`, the strict overlay rebuild, `verify-build`, and
+  `pnpm verifyPlugins`. The verifier still passes the native attachment-
+  preview/media-viewer, startup-recovery, and per-user badge contracts.
+- **Matched runtime evidence**: on the same visible Friends surface, direct
+  process-tree sampling measured the unchanged candidate at 128.3% of one
+  logical core and 1,182 MB in the first window, then 129.7% and 1,276 MB in a
+  back-to-back control. The route-scoped build measured 99.0% and 1,137 MB in
+  its first window, then 115.4% and 1,069 MB in the back-to-back repeat. The
+  second matched pair is about 11% lower CPU and 16% lower memory; the first
+  pair was also lower. These are directional desktop measurements, not a
+  guarantee for every PC or surface.
+- **Runtime gate**: the rebuilt candidate selected its own staged overlay and
+  reached `renderer-ready` on startup attempt 1, then was stopped cleanly. No
+  files were selected, no messages were sent, and no call or screenshare was
+  started.
+- **Release state**: this measured patch is committed locally on
+  `codex/display-name-opt-20261202`, but it is not pushed, tagged, published,
+  or installed for users. The canonical dirty checkout remains
+  untouched. The real image/video preview and screenshare gates remain
+  unproven and are still separate from this observer optimization.
+- **Best next step**: Diggy manually judge rich-name feel, normal/Tournament
+  CPU, and the media/capture gates on the candidate. Only after those pass
+  should a separate release authorization be considered.
+
 ## 2026-12-03 — display-name foreground-cost optimization candidate
 
 - **Scope**: apply and measure a narrow normal-mode performance optimization

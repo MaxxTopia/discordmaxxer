@@ -1353,6 +1353,12 @@ function canContainDisplayNameTarget(element: Element, deep = true) {
     try {
         if (looksLikeDisplayNameElement(element) || looksLikeProfileSurfaceElement(element)) return true;
         if (!deep) return false;
+        // Only search arbitrary descendants inside surfaces that can actually
+        // contain a message or profile name. Discord frequently mounts
+        // unrelated navigation, portal, and overlay subtrees; running the
+        // large target selectors through each of those subtrees makes the
+        // observer pay for work that cannot change this feature.
+        if (!element.closest(MESSAGE_SURFACE_SEL) && !element.closest(PROFILE_SURFACE_SEL)) return false;
         return element.matches(candidateSelector())
             || element.matches(PROFILE_NAME_FALLBACK_SEL)
             || element.querySelector(candidateSelector()) !== null
