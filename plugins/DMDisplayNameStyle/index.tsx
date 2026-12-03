@@ -720,6 +720,9 @@ function cssForProfile(profile: StyleProfile): string {
         ? `-webkit-text-stroke: 0.32px ${profile.secondary};`
         : "";
     const shadow = shadowForProfile(profile);
+    const smoothMotion = settings.store.smoothMotion !== false;
+    const animationName = (motion: string) => `dm-display-name-${motion}${smoothMotion ? "-smooth" : ""}`;
+    const baseTextShadow = smoothMotion && clean ? "0 1px 2px rgba(0, 0, 0, 0.75)" : shadow;
     const previewMotion = (motion: Motion) =>
         `html:not([${MOTION_BLOCKED_ATTR}]) [data-dm-display-name-preview-motion="${motion}"]`;
 
@@ -757,8 +760,8 @@ function cssForProfile(profile: StyleProfile): string {
             text-decoration-line: ${profile.decoration} !important;
             text-decoration-thickness: 1px;
             text-underline-offset: 2px;
-            text-shadow: ${shadow};
-            filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+            text-shadow: ${baseTextShadow};
+            filter: ${smoothMotion ? "none" : "drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))"};
             ${outline}
             transition: color 140ms ease, text-shadow 140ms ease, filter 140ms ease;
         }
@@ -813,31 +816,33 @@ function cssForProfile(profile: StyleProfile): string {
         }
         [${TARGET_ATTR}][${ORNAMENT_ATTR}="flame"][${MOTION_ATTR}="flicker"]::after,
         ${previewMotion("flicker")}[data-dm-display-name-preview-ornament="flame"]::after {
-            animation: dm-display-name-flame 680ms ease-in-out infinite alternate;
+            animation: ${animationName("flame")} 680ms ease-in-out infinite alternate;
         }
-        @keyframes dm-display-name-flame {
-            from { transform: rotate(-8deg) scale(.94); filter: drop-shadow(0 0 .08em var(--dm-name-primary, ${profile.primary})); }
-            to { transform: rotate(8deg) scale(1.08); filter: drop-shadow(0 0 .22em var(--dm-name-highlight, ${profile.highlight})); }
+        @keyframes ${animationName("flame")} {
+            ${smoothMotion
+                ? "from { opacity: .9; } to { opacity: 1; }"
+                : `from { transform: rotate(-8deg) scale(.94); filter: drop-shadow(0 0 .08em var(--dm-name-primary, ${profile.primary})); }
+            to { transform: rotate(8deg) scale(1.08); filter: drop-shadow(0 0 .22em var(--dm-name-highlight, ${profile.highlight})); }`}
         }
         [${TARGET_ATTR}][${MOTION_ATTR}="shimmer"],
         ${previewMotion("shimmer")} {
-            animation: dm-display-name-shimmer 3.8s linear infinite;
+            animation: ${animationName("shimmer")} 3.8s linear infinite;
         }
         [${TARGET_ATTR}][${MOTION_ATTR}="breathe"],
         ${previewMotion("breathe")} {
-            animation: dm-display-name-breathe 2.8s ease-in-out infinite;
+            animation: ${animationName("breathe")} 2.8s ease-in-out infinite;
         }
         [${TARGET_ATTR}][${MOTION_ATTR}="scan"],
         ${previewMotion("scan")} {
-            animation: dm-display-name-scan 2.6s ease-in-out infinite;
+            animation: ${animationName("scan")} 2.6s ease-in-out infinite;
         }
         [${TARGET_ATTR}][${MOTION_ATTR}="flicker"],
         ${previewMotion("flicker")} {
-            animation: dm-display-name-fire 1.45s ease-in-out infinite alternate;
+            animation: ${animationName("fire")} 1.45s ease-in-out infinite alternate;
         }
         [${TARGET_ATTR}][${MOTION_ATTR}="electric"],
         ${previewMotion("electric")} {
-            animation: dm-display-name-electric 2.4s steps(1, end) infinite;
+            animation: ${animationName("electric")} 2.4s steps(1, end) infinite;
         }
         [${TARGET_ATTR}][${VISIBILITY_ATTR}="offscreen"],
         [${TARGET_ATTR}][${VISIBILITY_ATTR}="offscreen"]::before,
@@ -848,35 +853,45 @@ function cssForProfile(profile: StyleProfile): string {
         [${TARGET_ATTR}][${ORNAMENT_ATTR}="spark"][${MOTION_ATTR}="electric"]::after,
         ${previewMotion("twinkle")}[data-dm-display-name-preview-ornament="spark"]::after,
         ${previewMotion("electric")}[data-dm-display-name-preview-ornament="spark"]::after {
-            animation: dm-display-name-twinkle 1.35s ease-in-out infinite alternate;
+            animation: ${animationName("twinkle")} 1.35s ease-in-out infinite alternate;
         }
-        @keyframes dm-display-name-shimmer {
-            0%, 100% { background-position: 0% 50%; filter: saturate(1); }
-            50% { background-position: 100% 50%; filter: saturate(1.3) brightness(1.12); }
+        @keyframes ${animationName("shimmer")} {
+            ${smoothMotion
+                ? "0%, 100% { opacity: .94; } 50% { opacity: 1; }"
+                : "0%, 100% { background-position: 0% 50%; filter: saturate(1); } 50% { background-position: 100% 50%; filter: saturate(1.3) brightness(1.12); }"}
         }
-        @keyframes dm-display-name-breathe {
-            0%, 100% { text-shadow: ${shadow}; filter: saturate(1); }
-            50% { text-shadow: 0 0 12px ${profile.glow}; filter: saturate(1.18) brightness(1.08); }
+        @keyframes ${animationName("breathe")} {
+            ${smoothMotion
+                ? "0%, 100% { opacity: .94; } 50% { opacity: 1; }"
+                : `0%, 100% { text-shadow: ${shadow}; filter: saturate(1); }
+            50% { text-shadow: 0 0 12px ${profile.glow}; filter: saturate(1.18) brightness(1.08); }`}
         }
-        @keyframes dm-display-name-scan {
-            0%, 100% { transform: translateX(0); opacity: .92; }
-            50% { transform: translateX(1px); opacity: 1; }
+        @keyframes ${animationName("scan")} {
+            ${smoothMotion
+                ? "0%, 100% { opacity: .92; } 50% { opacity: 1; }"
+                : "0%, 100% { transform: translateX(0); opacity: .92; } 50% { transform: translateX(1px); opacity: 1; }"}
         }
-        @keyframes dm-display-name-fire {
-            0%, 100% { filter: saturate(1.08) brightness(.98); text-shadow: ${shadow}; }
+        @keyframes ${animationName("fire")} {
+            ${smoothMotion
+                ? "0%, 100% { opacity: .94; } 42% { opacity: 1; } 73% { opacity: .97; }"
+                : `0%, 100% { filter: saturate(1.08) brightness(.98); text-shadow: ${shadow}; }
             42% { filter: saturate(1.35) brightness(1.12); text-shadow: 0 0 3px ${profile.highlight}, 0 -4px 8px ${profile.primary}, 0 -10px 17px ${profile.secondary}; }
-            73% { filter: saturate(1.22) brightness(1.04); text-shadow: 0 0 2px ${profile.highlight}, 0 -2px 5px ${profile.primary}, 0 -7px 12px ${profile.secondary}; }
+            73% { filter: saturate(1.22) brightness(1.04); text-shadow: 0 0 2px ${profile.highlight}, 0 -2px 5px ${profile.primary}, 0 -7px 12px ${profile.secondary}; }`}
         }
-        @keyframes dm-display-name-twinkle {
-            from { opacity: .55; transform: rotate(-12deg) scale(.78); filter: drop-shadow(0 0 .06em var(--dm-name-primary, ${profile.primary})); }
-            to { opacity: 1; transform: rotate(12deg) scale(1.18); filter: drop-shadow(0 0 .24em var(--dm-name-highlight, ${profile.highlight})); }
+        @keyframes ${animationName("twinkle")} {
+            ${smoothMotion
+                ? "from { opacity: .55; } to { opacity: 1; }"
+                : `from { opacity: .55; transform: rotate(-12deg) scale(.78); filter: drop-shadow(0 0 .06em var(--dm-name-primary, ${profile.primary})); }
+            to { opacity: 1; transform: rotate(12deg) scale(1.18); filter: drop-shadow(0 0 .24em var(--dm-name-highlight, ${profile.highlight})); }`}
         }
-        @keyframes dm-display-name-electric {
-            0%, 82%, 100% { filter: saturate(1); text-shadow: ${shadow}; }
+        @keyframes ${animationName("electric")} {
+            ${smoothMotion
+                ? "0%, 82%, 100% { opacity: 1; } 84% { opacity: .9; } 86% { opacity: 1; } 91% { opacity: .94; } 93% { opacity: 1; }"
+                : `0%, 82%, 100% { filter: saturate(1); text-shadow: ${shadow}; }
             84% { filter: saturate(1.8) brightness(1.45); text-shadow: 0 0 2px #fff, 0 0 7px var(--dm-name-highlight, ${profile.highlight}), 0 0 15px var(--dm-name-primary, ${profile.primary}); }
             86% { filter: saturate(1.1); text-shadow: ${shadow}; }
             91% { filter: saturate(1.65) brightness(1.28); text-shadow: 0 0 2px #fff, 0 0 6px var(--dm-name-primary, ${profile.primary}), 0 0 12px var(--dm-name-secondary, ${profile.secondary}); }
-            93% { filter: saturate(1); text-shadow: ${shadow}; }
+            93% { filter: saturate(1); text-shadow: ${shadow}; }`}
         }
     `;
 }
@@ -1744,6 +1759,12 @@ const settings = definePluginSettings({
             lastMotionAllowed = null;
             syncMotionState();
         }
+    },
+    smoothMotion: {
+        type: OptionType.BOOLEAN,
+        description: "Use a compositor-friendly motion path that keeps the animation while avoiding continuous filter and text-shadow repaints. Turn this off only if you prefer the original richer glow animation.",
+        default: true,
+        onChange: () => refresh()
     },
     styleOtherNames: {
         type: OptionType.BOOLEAN,

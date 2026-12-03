@@ -1,5 +1,53 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-02 — isolated display-name animation performance candidate
+
+- **Scope**: profile the published v0.7.165 client before attempting a GPU
+  switch, then reduce foreground normal-mode CPU without disabling the animated
+  display-name feature or changing the DMEmoji/image-preview path.
+- **Root-cause evidence**: the published build's `DMDisplayNameStyle` rich
+  motion animated `filter`, `text-shadow`, and `background-position`. In the
+  controlled workload, pausing that animation reduced renderer CPU from about
+  56% to 27% of one logical core and style recalculation from about 22 to less
+  than 1 ms/s. Chromium was already compositing through the RTX 2070; a global
+  GPU switch was not the missing fix.
+- **Implemented**: `plugins/DMDisplayNameStyle/index.tsx` now defaults to a
+  compositor-friendly `smoothMotion` path. All existing presets, colors,
+  ornaments, motion names, visibility rules, and Tournament Mode behavior stay
+  available, while the default keyframes use opacity-only pulses. Setting
+  `smoothMotion` to false preserves the original richer filter/text-shadow
+  animation for users who prefer it.
+- **Candidate evidence**: on the same 45-second normal-mode harness,
+  renderer CPU was 27.6% vs 56.1% published, GPU-process CPU was 30.0% vs
+  51.5%, page task time was 217 vs 414 ms/s, and style recalculation was 0.8
+  vs 22.3 ms/s. The candidate still reported three running animations, and the
+  live CSS used `dm-display-name-shimmer-smooth` with `filter: none`.
+- **Verification**: `git diff --check`, `pnpm lint`, `pnpm testTypes`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`,
+  `pnpm build`, `node overlay-scripts/verify-build.mjs`, clean candidate
+  startup (`renderer-ready` with the locally staged overlay), and the CDP
+  attribution benchmark passed. The harness opened two profile surfaces and
+  did not send messages or change persistent settings.
+- **Environment boundary**: the isolated frozen install hit `ENOSPC` on C:
+  while pnpm linked dependencies. The failed generated dependency directory
+  was removed, and the candidate uses a junction to the already-complete
+  canonical dependency tree; the pinned Vencord source itself is copied to an
+  E: backed isolated directory with only its dependency directory junctioned
+  back. This is a build-environment limitation, not a source failure, but it
+  means a clean dependency install remains an unverified gate.
+- **Release boundary**: the source is isolated in
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` on
+  branch `codex/display-name-opt-20261202`. It is not committed, pushed,
+  published, or installed for users. The canonical dirty checkout remains
+  untouched and no Discord/Maxxtopia message was sent.
+- **Remaining proof**: Diggy should visually check the animated names, image
+  and video composer previews, normal/Tournament/minimized CPU, and screenshare
+  behavior on the target PC. This candidate changes only display-name motion;
+  it does not claim to fix or prove the separate attachment-preview issue.
+- **Best next step**: review the focused diff and test the local candidate;
+  authorize the normal release path only after that acceptance and a clean
+  dependency/build gate are available.
+
 ## 2026-12-02 — v0.7.165 published and production-verified
 
 - **Discordmaxxer release**: commit `7898edc` is on `main`; tag `v0.7.165`
