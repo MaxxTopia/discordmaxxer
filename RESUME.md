@@ -1,5 +1,35 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-02 — v0.7.165 published and production-verified
+
+- **Discordmaxxer release**: commit `7898edc` is on `main`; tag `v0.7.165`
+  and the public GitHub release are live. Release run `47005615023` passed
+  the pinned Vencord overlay build, artifact verification, Electron Builder,
+  asset upload, release notes, and the Maxxtopia notification hook.
+- **Published artifacts**: the stable release has x64 and ARM64 ZIPs,
+  `Discordmaxxer-Setup-0.7.165.exe`, its blockmap, and `latest.yml` pointing
+  to version `0.7.165`. The installer URL resolved successfully in the live
+  check.
+- **Maxxtopia safety guard**: commit `6a07261` is live on Maxxtopia `main`;
+  its Pages deployment `47005189985` passed. The v0.7.165 sync created only
+  the download-pointer commit `a0ff2e8`; the follow-up Pages deployment
+  `47006399884` passed. The production product page serves v0.7.165, while
+  `/updates` contains no v0.7.165 entry and still contains the prior v0.7.164
+  entry.
+- **External communication boundary**: this task sent no Discord message and
+  deleted none. Release dispatches now update the download pointer without
+  writing a public changelog entry; a human must manually enable
+  `publish_changelog=true` for that site workflow. The Discord sync script
+  also refuses `--execute` without `--confirm-publish`.
+- **Remaining proof**: the source and clean CI gates are complete, but a
+  real installed-client pass is still needed for first-view banner appearance,
+  foreground CPU in normal/Tournament/minimized states, and screenshare
+  recipient behavior. The local NSIS step was blocked only by the full C:
+  drive; CI produced and published the installer successfully.
+- **Best next step**: install v0.7.165 from the published installer on the
+  target PC(s), then record the cold-launch/banner, CPU, and screenshare
+  acceptance results separately from the source and release proof.
+
 ## 2026-12-02 — v0.7.165 candidate and release-communication safety
 
 - **Scope**: ship the first-paint/profile-rendering and foreground-CPU fix,
@@ -31,13 +61,13 @@
   `src/renderer/components/settings/UserAssets.tsx`, and
   `src/renderer/vencordCompat.ts`. `package:win`, clean-CI publication, and
   installed-client visual/CPU/media checks remain before claiming live proof.
-- **Release state**: the v0.7.165 candidate and Maxxtopia safety patch are not
-  committed or pushed yet. The existing v0.7.164 site entry and Discord
-  messages were not deleted because deletion was not requested.
-- **Next action**: complete the Windows package and final source audits, then
-  push the Maxxtopia safety patch, push Discordmaxxer `main`, tag `v0.7.165`,
-  and verify the GitHub release, updater manifest, Maxxtopia download pointer,
-  and absence of an automatic announcement.
+- **Checkpoint release state**: at the time of this checkpoint the candidate
+  and Maxxtopia safety patch were not yet committed or pushed. The existing
+  v0.7.164 site entry and Discord messages were not deleted because deletion
+  was not requested. The published state is recorded in the section above.
+- **Checkpoint next action**: complete the Windows package and final source
+  audits, then publish only if the clean release gate passes. This checkpoint
+  was subsequently completed by v0.7.165 publication and production checks.
 
 ## 2026-12-02 — isolated fix: banner first-paint and foreground CPU
 
