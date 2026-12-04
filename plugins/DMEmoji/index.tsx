@@ -1404,7 +1404,11 @@ function PendingAttachmentPreview({ channelId }: { channelId: string }) {
             // of leaving it attached to a disconnected or hidden form.
             detach();
             const nextHost = document.createElement("div");
-            nextHost.className = "dmemoji-pending-attachment-host";
+            // Keep the portal target visually inert. Discord's composer uses
+            // substring-based attachment selectors in a few builds; naming
+            // this foreign node like an attachment makes an empty target grow
+            // into the large blank upload rectangle seen after removal.
+            nextHost.className = "dmemoji-pending-preview-host";
             nextHost.dataset.dmemojiPendingPreview = "true";
             const anchor = findComposerInsertionAnchor(currentForm);
             if (anchor?.parentNode === currentForm) currentForm.insertBefore(nextHost, anchor);

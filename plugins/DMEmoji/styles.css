@@ -459,11 +459,11 @@
     width: 100%;
 }
 
-.dmemoji-pending-attachment-host {
-    display: block;
-    flex: 0 0 auto;
-    min-height: 0;
-    width: 100%;
+/* This is only a React portal target. It must never create its own composer
+ * box: Discord's substring-based attachment rules can turn an empty target
+ * into a large blank upload surface, especially after the native X is used. */
+.dmemoji-pending-preview-host {
+    display: contents;
 }
 
 .dmemoji-pending-attachment {

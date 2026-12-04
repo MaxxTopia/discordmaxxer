@@ -1,5 +1,36 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-03 — remove blank DM attachment portal surface
+
+- **Scope**: fix the native DM image/video composer state where a selected-file
+  thumbnail appeared above a large blank rectangle, and clicking its X left the
+  blank reserved area behind. No file was uploaded or sent.
+- **Root cause**: `DMEmoji` mounted its React portal target as a block named
+  `dmemoji-pending-attachment-host`. Discord's substring-based attachment CSS
+  could style that foreign target as an upload surface. When the portal child
+  disappeared, the empty target still reserved the visible blank box.
+- **Implemented locally**: renamed the target to
+  `dmemoji-pending-preview-host` so it cannot match Discord's attachment
+  selectors, and changed it to `display: contents` so the target itself can
+  never create layout space. The fallback preview child retains its own
+  scoped layout and controls.
+- **Build gates**: `git diff --check`, `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all pass. The staged bundle contains
+  the new host class and no legacy host class.
+- **Runtime gate**: the isolated candidate's live page was reloaded through
+  its local dev CDP target and returned `document.readyState: complete`; the
+  live DOM contained zero legacy host nodes. The real file-select, image/video
+  preview, and X-removal interaction remains a user visual acceptance gate;
+  no upload or send was performed here.
+- **Release state**: local candidate only on
+  `codex/display-name-opt-20261202`; not pushed, tagged, published, or
+  installed for users. The canonical dirty checkout remains untouched.
+- **Best next step**: Diggy selects a harmless local image in the running
+  candidate, confirms the native preview is visible, clicks X, and confirms
+  the composer collapses with no blank rectangle. If that passes, repeat with
+  a local video before any explicit release authorization.
+
 ## 2026-12-03 — restore profile-card display-name styling
 
 - **Scope**: fix the regression where rich display-name styling appeared in
