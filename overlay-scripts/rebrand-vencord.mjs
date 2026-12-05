@@ -2293,8 +2293,8 @@ const PATCHES = [
     {
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
-        marker: "Discordmaxxer: harden image copy fallback.",
-        alreadyAppliedWhen: content => content.includes("Discordmaxxer: harden image copy fallback."),
+        marker: "Discordmaxxer: enforce image-only copy semantics.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: enforce image-only copy semantics."),
         find:
             "    async copyImage(url: string) {\n" +
             "        url = fixImageUrl(url);\n\n" +
@@ -2324,9 +2324,8 @@ const PATCHES = [
             "        }\n" +
             "    },",
         replace:
-            "    // Discordmaxxer: harden image copy fallback.\n" +
+            "    // Discordmaxxer: enforce image-only copy semantics.\n" +
             "    async copyImage(url: string) {\n" +
-            "        const sourceUrl = url;\n" +
             "        try {\n" +
             "            url = fixImageUrl(url);\n" +
             "            const response = await fetch(url);\n" +
@@ -2350,17 +2349,16 @@ const PATCHES = [
             "                }\n" +
             "            }\n" +
             "            if (IS_VESKTOP && VesktopNative.clipboard) {\n" +
-            "                await VesktopNative.clipboard.copyImage(await imageData.arrayBuffer(), url);\n" +
-            "                return;\n" +
+            "                try {\n" +
+            "                    await VesktopNative.clipboard.copyImage(new Uint8Array(await imageData.arrayBuffer()), url);\n" +
+            "                    return;\n" +
+            "                } catch (nativeError) {\n" +
+            "                    console.warn(\"[Discordmaxxer] native image clipboard bridge failed\", nativeError);\n" +
+            "                }\n" +
             "            }\n" +
             "            await navigator.clipboard.write([new ClipboardItem({ \"image/png\": imageData })]);\n" +
             "        } catch (error) {\n" +
-            "            console.warn(\"[Discordmaxxer] copy image failed; copying the source link instead\", error);\n" +
-            "            try {\n" +
-            "                await copyToClipboard(sourceUrl);\n" +
-            "            } catch (fallbackError) {\n" +
-            "                console.error(\"[Discordmaxxer] copy image fallback failed\", fallbackError);\n" +
-            "            }\n" +
+            "            console.error(\"[Discordmaxxer] copy image failed; no image was copied\", error);\n" +
             "        }\n" +
             "    },"
     },

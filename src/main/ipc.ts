@@ -206,12 +206,26 @@ function escapeHtmlAttr(s: string) {
         .replaceAll(">", "&gt;");
 }
 
-handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer, src: string) => {
+handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer | Uint8Array, src: string) => {
+    const bytes = buf instanceof ArrayBuffer ? new Uint8Array(buf) : buf;
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+        throw new Error("Clipboard image data was empty");
+    }
+
+    const image = nativeImage.createFromBuffer(Buffer.from(bytes));
+    if (image.isEmpty()) {
+        throw new Error("Clipboard image data could not be decoded");
+    }
+
     clipboard.write({
         html: `<img src="${escapeHtmlAttr(src)}">`,
-        image: nativeImage.createFromBuffer(Buffer.from(buf)),
+        image,
         text: src
     });
+
+    if (clipboard.readImage().isEmpty()) {
+        throw new Error("The operating system rejected the clipboard image");
+    }
 });
 
 function openDebugPage(page: string) {

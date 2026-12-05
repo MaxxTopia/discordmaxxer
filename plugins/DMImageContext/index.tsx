@@ -15,6 +15,8 @@ import definePlugin from "@utils/types";
 import { saveFile } from "@utils/web";
 import { ContextMenuApi, Menu, React } from "@webpack/common";
 
+import { Toasts } from "../_dm-shared/compat";
+
 const DISCORD_CDN_HOSTS = new Set([
     "cdn.discordapp.com",
     "media.discordapp.net",
@@ -336,10 +338,18 @@ async function copyImage(url: string) {
         (globalThis as any).VesktopNative?.clipboard,
         (globalThis as any).DiscordNative?.clipboard
     ];
+    let nativeClipboardError: unknown;
     for (const nativeClipboard of nativeClipboards) {
         if (typeof nativeClipboard?.copyImage !== "function") continue;
-        await nativeClipboard.copyImage(await imageData.arrayBuffer(), url);
-        return;
+        try {
+            await nativeClipboard.copyImage(new Uint8Array(await imageData.arrayBuffer()), url);
+            return;
+        } catch (error) {
+            // A stale preload bridge should not make Copy Image silently turn
+            // into Copy Image Link. Try the browser image clipboard next.
+            nativeClipboardError = error;
+            console.warn("[Discordmaxxer] Native image clipboard bridge failed", error);
+        }
     }
 
     if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
@@ -347,7 +357,9 @@ async function copyImage(url: string) {
         return;
     }
 
-    throw new Error("No image clipboard bridge is available");
+    throw nativeClipboardError instanceof Error
+        ? nativeClipboardError
+        : new Error("No image clipboard bridge is available");
 }
 
 async function saveImage(url: string) {
@@ -376,11 +388,11 @@ export default definePlugin({
                 try {
                     await copyImage(url);
                 } catch (error) {
-                    console.error("[Discordmaxxer] Copy Image failed", error);
-                    // A URL fallback is safer than crashing or swallowing the
-                    // user's action when a platform clipboard bridge is absent.
-                    await copyToClipboard(url).catch(fallbackError => {
-                        console.error("[Discordmaxxer] Copy Image link fallback failed", fallbackError);
+                    console.error("[Discordmaxxer] Copy Image failed; no image was copied", error);
+                    Toasts.show({
+                        message: "Could not copy the image to the clipboard",
+                        id: Toasts.genId(),
+                        type: Toasts.Type.FAILURE
                     });
                 }
             },

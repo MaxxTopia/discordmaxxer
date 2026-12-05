@@ -1,5 +1,49 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-05 — harden image context-menu copy
+
+- **Scope**: investigate reports that Discord's image context-menu `Copy Image`
+  action appears to do nothing when the user pastes the result. The check was
+  performed against an existing attachment in the isolated candidate DM; no
+  message was sent and no external message or announcement was created.
+- **Observed behavior**: the candidate's image menu intercepted a real Discord
+  attachment, and the Windows clipboard contained `PNG`, `Bitmap`,
+  `DeviceIndependentBitmap`, HTML, and text formats. A no-send Ctrl+V test then
+  created both the native Discord upload preview and the Discordmaxxer preview;
+  both were removed successfully and the composer returned to zero attachments.
+- **Root cause/hardening**: the prior error path could catch a native clipboard
+  bridge failure and silently copy only the image URL, making `Copy Image` look
+  successful while Discord ignored it as an image. The native IPC bridge now
+  validates the byte payload, rejects undecodable images, and verifies OS
+  clipboard readback. The renderer tries the typed native bridge and browser
+  image clipboard API, while the `Copy Image` action no longer degrades into
+  the separate `Copy Image Link` action; a visible failure toast is shown when
+  no image bridge succeeds.
+- **Files changed**: `plugins/DMImageContext/index.tsx`, `src/main/ipc.ts`, and
+  `overlay-scripts/rebrand-vencord.mjs`. The generated overlay was rebuilt into
+  `vencord-dist` without staging or changing the canonical dirty checkout.
+- **Build gates**: `git diff --check`, `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all pass. The verifier reports the
+  required native `Copy Image` route and the image-only fallback safeguards.
+- **Runtime gate**: after a full isolated-candidate relaunch, the live menu
+  copied an attachment to the Windows clipboard, the clipboard exposed real
+  image formats, and Ctrl+V created a real unsent image upload preview. The
+  draft was removed through Discord's native remove control. No message was
+  sent.
+- **Release state**: local candidate only on
+  `codex/display-name-opt-20261202`; the fix is not committed, pushed, tagged,
+  published, or installed for users. The canonical dirty checkout remains
+  untouched. Existing untracked benchmark and launch-log artifacts were
+  preserved.
+- **Diggy test**: in the running candidate, right-click an existing Discord
+  image, choose `Copy Image` (not `Copy Image Link`), then paste into an unsent
+  Discord composer or another editor. Confirm an image preview appears. If it
+  fails, the new behavior should show a copy-failure toast instead of silently
+  leaving only a URL on the clipboard.
+- **Best next step**: if the user acceptance test passes on the target PC,
+  commit this focused fix and request explicit push/publish authorization.
+
 ## 2026-12-03 — remove blank DM attachment portal surface
 
 - **Scope**: fix the native DM image/video composer state where a selected-file
