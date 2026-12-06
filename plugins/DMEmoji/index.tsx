@@ -1151,6 +1151,31 @@ function findMessageComposerForm(): HTMLFormElement | undefined {
     return findVisibleMessageComposerInput()?.closest("form") as HTMLFormElement | undefined;
 }
 
+function findNativeAttachmentRemoveButton(
+    form: HTMLFormElement | undefined,
+    upload: CloudUpload,
+    uploads: CloudUpload[]
+): HTMLElement | undefined {
+    if (!form) return undefined;
+
+    const attachmentItems = Array.from(
+        form.querySelectorAll<HTMLElement>('[data-list-id="attachments"] [role="listitem"]')
+    ).filter(item => item.querySelector('[aria-label="Remove Attachment"]'));
+    if (attachmentItems.length === 0) return undefined;
+
+    // Discord's upload list preserves the same order as UploadAttachmentStore.
+    // Prefer that stable association, then use the filename for builds that
+    // render a transient extra list item during the upload handoff.
+    const uploadIndex = uploads.indexOf(upload);
+    const indexedItem = uploadIndex >= 0 ? attachmentItems[uploadIndex] : undefined;
+    const filename = typeof upload.filename === "string" ? upload.filename : "";
+    const namedItem = filename
+        ? attachmentItems.find(item => item.textContent?.includes(filename))
+        : undefined;
+    const item = indexedItem ?? namedItem ?? (attachmentItems.length === 1 ? attachmentItems[0] : undefined);
+    return item?.querySelector<HTMLElement>('[aria-label="Remove Attachment"]') ?? undefined;
+}
+
 function findComposerInsertionAnchor(form: HTMLFormElement): Node | null {
     const input = findVisibleMessageComposerInput();
     if (!input || !form.contains(input)) return form.firstChild;
@@ -1529,7 +1554,19 @@ function PendingAttachmentPreview({ channelId }: { channelId: string }) {
                 });
                 const removePendingUpload = () => {
                     try {
-                        upload.removeFromMsgDraft();
+                        // Some Discord builds leave a fixed-size upload <li>
+                        // behind when removeFromMsgDraft() is called directly.
+                        // Click Discord's own remove control first so its
+                        // React list state unmounts the native shell as well
+                        // as removing the store entry. Keep the method as a
+                        // fallback for builds without a rendered control.
+                        const nativeRemove = findNativeAttachmentRemoveButton(
+                            findMessageComposerForm(),
+                            upload,
+                            uploadsRef.current
+                        );
+                        if (nativeRemove) nativeRemove.click();
+                        else upload.removeFromMsgDraft();
                         const nextUploads = uploadsRef.current.filter(candidate => candidate !== upload);
                         uploadsSignatureRef.current = pendingUploadsSignature(nextUploads);
                         setUploads(nextUploads);

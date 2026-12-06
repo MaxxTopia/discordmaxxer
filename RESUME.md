@@ -1,5 +1,40 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-05 — remove the remaining blank upload shell after preview X
+
+- **Scope**: fix the image/video attachment-preview path where the DMEmoji
+  thumbnail was visible, but clicking its `×` removed only that thumbnail and
+  left Discord's blank upload area above the composer. No message was sent.
+- **Root cause**: this Discord build renders a fixed 200x200 upload list item
+  while its inner native upload container is `display: none`. DMEmoji's direct
+  `removeFromMsgDraft()` call cleared its own React card but did not cause
+  Discord to unmount that hidden native list item.
+- **Implemented locally**: `DMEmoji` now finds the matching native
+  `Remove Attachment` control by upload-list order (with filename and single-
+  item fallbacks) and clicks Discord's own React control first. The prior
+  `removeFromMsgDraft()` method remains the fallback for builds that do not
+  render a native control.
+- **Build gates**: `git diff --check`, `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all pass. The overlay completed in
+  44.9 seconds with zero strict-rebrand warnings.
+- **Runtime gate**: after a renderer reload, a fresh image attachment showed
+  the real 48x48 DMEmoji thumbnail. Clicking its `×` removed the DMEmoji card,
+  native upload item, hidden upload container, and attachment-area wrapper;
+  the composer returned from 384px to its normal 64px height. No message was
+  sent.
+- **Release state**: this is a local candidate change on
+  `codex/display-name-opt-20261202`; it is not pushed, tagged, published, or
+  installed for users. The canonical dirty checkout and unrelated untracked
+  artifacts remain untouched.
+- **Diggy test**: in the running candidate, attach one harmless image and one
+  harmless video, confirm each preview is visible, click the preview `×`, and
+  confirm the composer collapses fully with no blank rectangle. Do not send
+  either file during this check.
+- **Best next step**: commit this focused repair, then make a separate,
+  explicit decision about pushing or publishing after the image and video
+  acceptance check.
+
 ## 2026-12-05 — harden image context-menu copy
 
 - **Scope**: investigate reports that Discord's image context-menu `Copy Image`
