@@ -13,9 +13,9 @@
  * that type-only deprecation boundary here.
  */
 
-import { Heading } from "@vencord/types/components";
+import { BaseText as VencordBaseText, Heading } from "@vencord/types/components";
 import * as LegacyUtils from "@vencord/types/utils";
-import { showToast, Text } from "@vencord/types/webpack/common";
+import { showToast } from "@vencord/types/webpack/common";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 
 type LegacyComponentProps = {
@@ -62,7 +62,7 @@ export const ModalSize = {
 } as const;
 
 /** The old BaseText/HeadingTertiary names now map to the current text system. */
-export const BaseText = Text as unknown as LegacyComponent;
+export const BaseText = VencordBaseText as unknown as LegacyComponent;
 export const HeadingTertiary = Heading as unknown as LegacyComponent;
 
 type LegacyToastType = "message" | "normal" | "success" | "failure" | "error";

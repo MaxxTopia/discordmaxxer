@@ -25,6 +25,7 @@ import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { ApplicationAssetUtils, FluxDispatcher } from "@webpack/common";
 
+import { isPlaylistmaxxingPresenceActive, registerDMPresenceCoordinator } from "../_dm-shared/activityPriority";
 import { hasTier, Tier } from "../_dm-shared/vip";
 
 const SOCKET_ID = "Discordmaxxer";
@@ -76,6 +77,7 @@ const DEFAULT_BUTTON_URL = "https://maxxtopia.com";
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastActivityJson: string | null = null;
+let unregisterActivityCoordinator: (() => void) | null = null;
 
 function setActivity(activity: any | null) {
     const json = JSON.stringify(activity);
@@ -160,6 +162,7 @@ async function buildActivity() {
 }
 
 async function refresh() {
+    if (isPlaylistmaxxingPresenceActive()) return;
     setActivity(await buildActivity());
 }
 
@@ -234,6 +237,10 @@ export default definePlugin({
     settings,
 
     start() {
+        unregisterActivityCoordinator = registerDMPresenceCoordinator(
+            () => setActivity(null),
+            () => void refresh()
+        );
         try {
             refresh();
         } catch (error) {
@@ -252,6 +259,8 @@ export default definePlugin({
     stop() {
         if (timer) clearInterval(timer);
         timer = null;
+        unregisterActivityCoordinator?.();
+        unregisterActivityCoordinator = null;
         lastActivityJson = null;
         setActivity(null);
     }

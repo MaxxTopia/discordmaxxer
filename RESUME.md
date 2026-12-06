@@ -6359,3 +6359,58 @@ Release/proof boundary:
   in a DM, open each in the viewer with Tournament Mode enabled, then run the
   recipient screenshare test. After those pass, decide explicitly whether to
   publish this candidate.
+
+## 2026-12-06 - Playlistmaxxing presence and settings-tab repair candidate
+
+- **Scope**: repair the long-broken Discordmaxxer Settings tab and finish the
+  local PlaylistmaxxingPresence integration. The canonical checkout remains
+  untouched; no external Discord message, publication, or deployment was
+  performed.
+- **Root causes**: `src/renderer/vencordCompat.ts` imported `Text` from the
+  Vencord webpack/common barrel even though the current Vencord component
+  surface exports `BaseText`. That made the settings component receive an
+  undefined React element and produced minified React error #130. The
+  Playlistmaxxing card was also masked when DMPresence published its own
+  current activity, and its SSE connection could miss the current track when
+  joining after the last broadcast.
+- **Source changes**: the compatibility layer now uses Vencord's real
+  `BaseText` export. PlaylistmaxxingPresence now consumes the Streammaxxing
+  `/events` + `/nowplaying` contract, preserves album metadata, uses the public
+  Playlistmaxxing logo and track artwork, supplies progress timestamps and an
+  `Open Playlistmaxxing` URL button, performs snapshot catch-up even when SSE
+  is already open, and deduplicates unchanged activity updates. The new
+  `plugins/_dm-shared/activityPriority.ts` makes a playing Playlistmaxxing
+  track temporarily take Discord's single current-activity slot and restores
+  DMPresence automatically when the track/bridge goes idle.
+- **Verification**: `pnpm test` (ESLint + TypeScript) passed; `pnpm build`
+  passed; strict `pnpm overlay:vencord` rebuilt and staged the renderer; and
+  `node overlay-scripts/verify-build.mjs` passed all structural and source
+  fingerprint checks. In the running v0.7.165 candidate, the normal Settings
+  path opened Discordmaxxer Settings with no React #130/failure panel and
+  showed the expected System Startup & Performance and User Interface
+  sections. With both presence plugins enabled, a temporary local QA bridge
+  produced a visible `Listening to Playlistmaxxing` card containing the test
+  title, artist, album, and progress; `Playing Discordmaxxer` was not shown as
+  a competing current activity. After the QA bridge was stopped and the
+  disconnect window elapsed, the profile returned to the Discordmaxxer
+  activity. The temporary bridge was stopped and port 4747 is closed.
+- **Evidence boundary**: the presence runtime check used a temporary stub
+  payload rather than the real Streammaxxing companion because this PC's real
+  hub was not running. It proves Discordmaxxer's consumer, priority handoff,
+  and cleanup, but not a real Playlistmaxxing Broadcast session or a second
+  account/device's visual rendering of the logo/art. The generic Discord
+  presence button can safely open Playlistmaxxing; native play/pause/next
+  controls are not claimed because Streammaxxing's existing `/action` contract
+  does not expose a Playlistmaxxing transport action.
+- **Current boundary**: intended source changes are uncommitted in the
+  isolated worktree `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202`
+  on `codex/display-name-opt-20261202`. They are not pushed, published, or
+  installed over the canonical checkout. Existing untracked benchmark and
+  launch artifacts were preserved.
+- **Diggy-owed test / best next action**: run the real Streammaxxing companion,
+  enable Broadcast in Playlistmaxxing, play a track, and inspect the profile
+  from another account/device for the Playlistmaxxing logo, album art, title,
+  artist, and moving progress. Stop playback and confirm DMPresence returns.
+  If native transport controls are still wanted, define and implement a
+  narrow authenticated/local `song_control` bridge in Streammaxxing first,
+  then wire Discordmaxxer to that contract in a separate change.
