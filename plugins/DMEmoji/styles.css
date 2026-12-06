@@ -466,6 +466,22 @@
     display: contents;
 }
 
+/* Discord can leave a fixed-size native upload item mounted while its inner
+ * media surface is still blank. DMEmoji supplies the visible fallback in that
+ * state; collapse only the marked native shell so it cannot reserve a blank
+ * square below the real thumbnail. */
+[data-dmemoji-hidden-upload-shell="true"] {
+    display: none !important;
+}
+
+/* The native list can be inserted a frame after the upload store changes. The
+ * fallback card is rendered only while no visible native preview exists, so
+ * this relationship selector closes that timing gap without affecting normal
+ * Discord previews. */
+form:has(.dmemoji-pending-attachment-preview) [data-list-id="attachments"] {
+    display: none !important;
+}
+
 .dmemoji-pending-attachment {
     align-items: center;
     background: var(--background-secondary-alt, #232428);

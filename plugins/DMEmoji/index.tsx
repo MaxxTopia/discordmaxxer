@@ -1213,6 +1213,16 @@ function hasNativeAttachmentPreview(form: HTMLFormElement, fallbackHost: HTMLEle
     });
 }
 
+function setNativeAttachmentShellHidden(form: HTMLFormElement, hidden: boolean): void {
+    // When Discord has mounted an upload item but its media surface is still
+    // blank, DMEmoji owns the visible fallback. Hide only those native list
+    // items so their fixed 200x200 shell cannot leave a blank rectangle in the
+    // composer. The marker is local to this plugin and is removed as soon as
+    // Discord has a real preview or the draft is cleared.
+    const items = form.querySelectorAll<HTMLElement>('[data-list-id="attachments"] [role="listitem"]');
+    items.forEach(item => item.toggleAttribute("data-dmemoji-hidden-upload-shell", hidden));
+}
+
 function isBlobLike(value: unknown): value is Blob {
     if (!value || (typeof value !== "object" && typeof value !== "function")) return false;
 
@@ -1406,7 +1416,9 @@ function PendingAttachmentPreview({ channelId }: { channelId: string }) {
                 rafId = undefined;
             }
 
+            const detachedForm = activeForm;
             const detachedHost = host;
+            if (detachedForm) setNativeAttachmentShellHidden(detachedForm, false);
             host = undefined;
             activeForm = undefined;
             if (nativePreviewRefreshRef.current === scheduleNativePreviewUpdate) {
@@ -1451,10 +1463,13 @@ function PendingAttachmentPreview({ channelId }: { channelId: string }) {
                     rafId = undefined;
                     if (activeForm !== observedForm || !observedHost.isConnected) return;
                     if (uploadsRef.current.length === 0) {
+                        setNativeAttachmentShellHidden(observedForm, false);
                         setNativePreviewVisible(false);
                         return;
                     }
-                    setNativePreviewVisible(hasNativeAttachmentPreview(observedForm, observedHost));
+                    const nativePreviewVisible = hasNativeAttachmentPreview(observedForm, observedHost);
+                    setNativeAttachmentShellHidden(observedForm, !nativePreviewVisible);
+                    setNativePreviewVisible(nativePreviewVisible);
                 });
             };
             nativePreviewRefreshRef.current = scheduleNativePreviewUpdate;

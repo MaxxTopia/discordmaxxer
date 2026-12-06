@@ -1,5 +1,42 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-06 — collapse the blank native upload shell while the preview is visible
+
+- **Scope**: follow-up to the X-removal repair. The custom DMEmoji thumbnail
+  was visible and `×` now removed the draft correctly, but Discord still left
+  its fixed native upload tile below the thumbnail while the native media
+  surface was blank.
+- **Root cause**: Discord mounts a `200x200` attachment list item before its
+  inner upload container/media has a visible decoded preview. The custom
+  fallback and the native shell were therefore both present, with the native
+  shell reserving the large blank rectangle.
+- **Implemented locally**: while DMEmoji's fallback is active, the plugin
+  marks only the native attachment list items as
+  `data-dmemoji-hidden-upload-shell="true"`; plugin CSS collapses those items.
+  A `form:has(...)` relationship rule also collapses the native attachment
+  area if Discord inserts it between polling frames. The marker/rule is removed
+  when Discord exposes a real native preview, when the draft is cleared, and
+  when the composer is rebound during navigation.
+- **Build gates**: `git diff --check`, `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all pass. The overlay completed with
+  zero strict-rebrand warnings.
+- **Runtime gate**: after a renderer reload, a synthetic harmless image paste
+  showed the real DMEmoji thumbnail while Discord's native attachment area
+  computed to `display:none` and `0x0`, eliminating the blank tile. Clicking
+  `×` removed the custom preview and native draft; the composer returned to
+  `64px`. No message was sent.
+- **Release state**: the focused repair is committed locally on
+  `codex/display-name-opt-20261202`; it is not pushed, tagged, published, or
+  installed for users. The canonical dirty checkout and unrelated untracked
+  artifacts remain untouched.
+- **Diggy test**: in the running candidate, attach one harmless real image and
+  one harmless real video, confirm each preview is visible without a blank
+  rectangle, click the preview `×`, and confirm the composer collapses fully.
+  Do not send either file during this check.
+- **Best next step**: after Diggy's image and video acceptance check, make a
+  separate explicit decision about pushing or publishing.
+
 ## 2026-12-05 — remove the remaining blank upload shell after preview X
 
 - **Scope**: fix the image/video attachment-preview path where the DMEmoji
