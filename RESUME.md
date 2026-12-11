@@ -7024,3 +7024,20 @@ Release/proof boundary:
 - **Remaining evidence boundary**: the recipient screenshare check covered the
   tested call path, not every capture/audio/network combination. No external
   announcement is authorized by this release request.
+
+## 2026-12-11 - v0.7.166 published
+
+- **Published source**: commit `6d96610` (`release: v0.7.166 reliability and presence fixes`) was pushed fast-forward to `origin/main`; annotated tag
+  `v0.7.166` was pushed to `origin`.
+- **Local proof before publication**: `pnpm test`, strict pinned Vencord overlay, `pnpm build`, `verify-build.mjs`, `pnpm package:dir`,
+  `pnpm package:win`, and the isolated packaged-client validator all passed. The packaged validator passed inventory, visual, hotkey, and mass-delete
+  phases with 213 registered plugins and 73 enabled plugins. The badge phase was intentionally skipped because it mutates account state.
+- **Hosted release proof**: GitHub Actions release run `48791764721` completed successfully in 4m04s. The public, non-draft, non-prerelease release is
+  `https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.166` and contains the installer, x64 ZIP, ARM64 ZIP, blockmap, and updater
+  `latest.yml` for version `0.7.166`.
+- **Website proof**: Maxxtopia release-sync run `48792425205` rewrote the release metadata and triggered deploy run `48792465787`; both completed
+  successfully. A fresh request to `https://maxxtopia.com/discordmaxxer` contains `v0.7.166` and the `Discordmaxxer-Setup-0.7.166.exe` link.
+- **Scope/safety**: benchmark outputs, logs, and local Vencord source trees remain untracked and excluded. The release workflow performed a repository
+  dispatch to the Maxxtopia release-sync workflow; no Discord announcement or other external message was sent.
+- **Remaining evidence boundary / best next step**: the release is live and ready for normal user rollout. Continue to treat real recipient screenshare
+  combinations, arbitrary media paste targets, and long-running Playlistmaxxing playback as follow-up monitoring rather than claiming universal proof.
