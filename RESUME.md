@@ -1,5 +1,42 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-11 — Playlistmaxxing presence end-of-track retention and skin switcher
+
+- **Scope**: fix the account-panel Playlistmaxxing presence card disappearing
+  near the end of a still-playing song, and add a compact Discordmaxxer-logo
+  control for cycling the player skin.
+- **Finding**: the local bridge used a fixed last-known-good lease, so a missed
+  heartbeat could clear a track before the site's actual duration ended. The
+  public site already uses the built-in `127.0.0.1:47847` Discordmaxxer SSE
+  transport with an eight-second latest-wins presence pump; `:4747` remains
+  the separate Streammaxxing overlay route.
+- **Implemented locally**: the bridge now treats a connected, valid
+  Playlistmaxxing SSE session as the liveness signal, makes the fallback lease
+  respect the advertised remaining duration plus a grace period, and keeps
+  paused playback alive until an explicit idle snapshot (with a long force-
+  close fallback). The renderer card now uses an end-aware display deadline,
+  preserves the last known track through transient bridge failures, and clears
+  only at the expected end or explicit idle. The new top-right Discordmaxxer
+  logo button cycles Silver Metallic and the existing shared widget skins,
+  persists the selection, and exposes the next skin in its tooltip/ARIA label.
+- **Build gates**: `pnpm test`, `pnpm build`, strict `pnpm overlay:vencord`,
+  `pnpm build:dev`, `pnpm verify:build`, and `git diff --check` pass. The
+  rebuilt overlay is staged in this worktree's `vencord-dist` and carries the
+  required source fingerprint.
+- **Release state**: not pushed, published, or deployed. The intended source
+  changes are currently local to the isolated worktree
+  `codex/playlistmaxxing-presence-fix-20261211`; generated launch logs and the
+  untracked pinned-source junction remain unstageable workspace support files.
+- **User test owed**: after the full candidate relaunch, start a track longer
+  than three minutes and watch through the last minute; pause for more than
+  2.5 minutes; resume; then click the logo button repeatedly to verify each
+  skin applies without losing the card. Recipient-side Discord behavior still
+  needs a real account/device check.
+- **Best next step**: relaunch the isolated candidate from the rebuilt
+  `vencord-dist`, verify startup logs (`MATCH`, locally staged Vencord,
+  `renderer-ready`), then perform the visual/end-of-track and skin-cycle test
+  before considering a release.
+
 ## 2026-12-09 — DMCursor anchor and input-path repair
 
 - **Scope**: continue the report that rapid circles and fast left-to-right

@@ -26,6 +26,7 @@ const ACCOUNT_PANEL_SELECTOR = '[class*="panels_"]';
 const SPOTIFY_SLOT_SELECTOR = '[data-dm-spotify-slot="true"]';
 const CARD_ID = "dm-playlistmaxxing-controls";
 const LOGO_URL = "https://maxxtopia.com/logos/playlistmaxxing.webp";
+const DISCORDMAXXER_LOGO_URL = "https://maxxtopia.com/logos/discordmaxxer.png";
 const POLL_INTERVAL_MS = 8_000;
 const METALLIC_SKIN = "metallic";
 // The site sends snapshots frequently and publishes an explicit idle state on
@@ -55,6 +56,7 @@ let renderRaf = 0;
 let renderScheduled = false;
 let currentTrack: Track | null = null;
 let lastSnapshotAt = 0;
+let trackDisplayExpiresAt = 0;
 let controlToken = "";
 let controlTokenExpiresAt = 0;
 let commandBusy = false;
@@ -73,9 +75,23 @@ const settings = definePluginSettings({
     }
 });
 
+const SKIN_OPTIONS = [METALLIC_SKIN, ...WIDGET_STYLE_PRESETS.map(preset => preset.id)];
+
+function skinLabel(value: string): string {
+    if (value === METALLIC_SKIN) return "Silver Metallic";
+    return WIDGET_STYLE_PRESETS.find(preset => preset.id === value)?.name ?? "Silver Metallic";
+}
+
+function nextSkinId(): string {
+    const current = String(settings.store.skin ?? METALLIC_SKIN);
+    const index = SKIN_OPTIONS.indexOf(current);
+    return SKIN_OPTIONS[(index + 1 + SKIN_OPTIONS.length) % SKIN_OPTIONS.length];
+}
+
 const PLAYER_CSS = `
     #${CARD_ID} {
         box-sizing: border-box;
+        position: relative;
         width: 100%;
         min-width: 0;
         padding: 6px 8px 7px;
@@ -96,6 +112,43 @@ const PLAYER_CSS = `
         align-items: center;
         gap: 7px;
         min-width: 0;
+        padding-right: 25px;
+    }
+    #${CARD_ID} .dm-pm-skin-button {
+        position: absolute;
+        top: 6px;
+        right: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        color: #fff;
+        background: rgba(11, 16, 29, .56);
+        border: 1px solid rgba(255, 255, 255, .2);
+        border-radius: 50%;
+        cursor: pointer;
+        box-shadow: 0 0 8px rgba(196, 118, 255, .28);
+        transition: transform .16s ease, filter .16s ease, background .16s ease;
+    }
+    #${CARD_ID} .dm-pm-skin-button:hover {
+        background: rgba(35, 22, 58, .82);
+        filter: brightness(1.18);
+        transform: scale(1.08);
+    }
+    #${CARD_ID} .dm-pm-skin-button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+    }
+    #${CARD_ID} .dm-pm-skin-button img {
+        width: 14px;
+        height: 14px;
+        object-fit: contain;
+        border-radius: 50%;
+    }
+    #${CARD_ID} .dm-pm-skin-button:active {
+        transform: scale(.94);
     }
     #${CARD_ID} .dm-pm-art {
         width: 34px;
@@ -299,6 +352,12 @@ function setControlsDisabled(disabled: boolean): void {
 
 function updateProgress(): void {
     if (!card || !currentTrack) return;
+    if (Number.isFinite(trackDisplayExpiresAt) && trackDisplayExpiresAt > 0 && Date.now() >= trackDisplayExpiresAt) {
+        currentTrack = null;
+        trackDisplayExpiresAt = 0;
+        card.remove();
+        return;
+    }
     const progress = getProgressMs(currentTrack);
     const fraction = currentTrack.durationMs > 0 ? Math.min(1, progress / currentTrack.durationMs) : 0;
     const bar = card.querySelector<HTMLElement>("[data-dm-pm-progress-bar]");
@@ -322,6 +381,9 @@ function ensureCard(): HTMLDivElement | null {
     card.setAttribute("role", "region");
     card.setAttribute("aria-label", "Playlistmaxxing player");
     card.innerHTML = `
+        <button class="dm-pm-skin-button" data-skin-cycle type="button" aria-label="Switch Playlistmaxxing player skin" title="Switch player skin">
+            <img src="${DISCORDMAXXER_LOGO_URL}" alt="">
+        </button>
         <div class="dm-pm-head">
             <img class="dm-pm-art" data-dm-pm-art alt="Playlistmaxxing album art">
             <div class="dm-pm-copy">
@@ -345,6 +407,14 @@ function ensureCard(): HTMLDivElement | null {
             event.stopPropagation();
             void sendCommand(button.dataset.command as Command);
         });
+    });
+    card.querySelector<HTMLButtonElement>("[data-skin-cycle]")?.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const next = nextSkinId();
+        settings.store.skin = next;
+        showStatus(`Skin: ${skinLabel(next)}`);
+        scheduleRender();
     });
     card.querySelector<HTMLImageElement>("[data-dm-pm-art]")?.addEventListener("error", event => {
         const image = event.currentTarget as HTMLImageElement;
@@ -391,7 +461,12 @@ function applySkin(root: HTMLDivElement): void {
 
 function render(): void {
     const track = currentTrack;
-    if (!track || Date.now() - lastSnapshotAt > STALE_AFTER_MS) {
+    if (
+        !track ||
+        (Number.isFinite(trackDisplayExpiresAt) && trackDisplayExpiresAt > 0 && Date.now() >= trackDisplayExpiresAt)
+    ) {
+        if (track) currentTrack = null;
+        trackDisplayExpiresAt = 0;
         card?.remove();
         return;
     }
@@ -402,12 +477,19 @@ function render(): void {
     const artist = root.querySelector<HTMLElement>("[data-dm-pm-artist]");
     const art = root.querySelector<HTMLImageElement>("[data-dm-pm-art]");
     const toggle = root.querySelector<HTMLButtonElement>('[data-command="toggle"]');
+    const skinButton = root.querySelector<HTMLButtonElement>("[data-skin-cycle]");
     if (title) title.textContent = track.title;
     if (artist) artist.textContent = track.artist || track.album || "Playlistmaxxing";
     if (art && art.src !== track.artUrl) art.src = track.artUrl;
     if (toggle) {
         toggle.textContent = track.isPlaying ? "Pause" : "Play";
         toggle.setAttribute("aria-label", track.isPlaying ? "Pause Playlistmaxxing" : "Play Playlistmaxxing");
+    }
+    if (skinButton) {
+        const selected = String(settings.store.skin ?? METALLIC_SKIN);
+        const next = SKIN_OPTIONS[(SKIN_OPTIONS.indexOf(selected) + 1 + SKIN_OPTIONS.length) % SKIN_OPTIONS.length];
+        skinButton.title = `Switch player skin (next: ${skinLabel(next)})`;
+        skinButton.setAttribute("aria-label", `Switch player skin (next: ${skinLabel(next)})`);
     }
     root.dataset.state = track.isPlaying ? "playing" : "paused";
     setControlsDisabled(commandBusy);
@@ -426,8 +508,23 @@ function scheduleRender(): void {
 
 function applySnapshot(value: any): void {
     if (!value || value.t !== "nowplaying") return;
-    currentTrack = value.kind === "idle" ? null : normalizeTrack(value);
-    lastSnapshotAt = Date.now();
+    const receivedAt = Date.now();
+    const nextTrack = value.kind === "idle" ? null : normalizeTrack(value);
+    currentTrack = nextTrack;
+    lastSnapshotAt = receivedAt;
+    if (!nextTrack) {
+        trackDisplayExpiresAt = 0;
+    } else if (!nextTrack.isPlaying) {
+        // An explicit paused snapshot stays visible until the site sends idle.
+        trackDisplayExpiresAt = Number.POSITIVE_INFINITY;
+    } else if (nextTrack.durationMs > 0) {
+        // If a transient fetch/SSE gap occurs, keep the card through the
+        // advertised end of the song instead of dropping it mid-track.
+        const remainingMs = Math.max(0, nextTrack.durationMs - nextTrack.progressMs);
+        trackDisplayExpiresAt = receivedAt + Math.max(STALE_AFTER_MS, remainingMs + STALE_AFTER_MS);
+    } else {
+        trackDisplayExpiresAt = receivedAt + STALE_AFTER_MS;
+    }
     scheduleRender();
 }
 
@@ -437,10 +534,9 @@ async function syncSnapshot(): Promise<void> {
         if (!response.ok) throw new Error(`snapshot ${response.status}`);
         applySnapshot(await response.json());
     } catch {
-        if (currentTrack && Date.now() - lastSnapshotAt > STALE_AFTER_MS) {
-            currentTrack = null;
-            scheduleRender();
-        }
+        // A temporary bridge/network failure must not blank a song that is
+        // still inside its known playback window. The progress timer clears
+        // only after the end-aware display deadline above.
     }
 }
 
@@ -552,6 +648,7 @@ export default definePlugin({
         controlTokenExpiresAt = 0;
         currentTrack = null;
         lastSnapshotAt = 0;
+        trackDisplayExpiresAt = 0;
         card?.remove();
         card = null;
         style?.remove();

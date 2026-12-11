@@ -27,10 +27,14 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const CONTROL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TRACK_DURATION_MS = 8 * 60 * 60 * 1000;
 const MAX_ART_URL_LENGTH = 2048;
-// The site sends a fresh snapshot every few seconds. Keep a generous
-// last-known-good lease as a crash/force-close guard, while an explicit idle
-// snapshot still clears presence immediately when the page closes.
+// The site sends a fresh snapshot every few seconds. Keep a last-known-good
+// lease as a crash/force-close guard, but do not let that short fallback cut a
+// normal song off before its advertised end. A connected Playlistmaxxing SSE
+// session is the stronger liveness signal and keeps the snapshot alive until
+// the site sends its explicit idle state.
 const PRESENCE_LEASE_MS = 120_000;
+const PRESENCE_END_GRACE_MS = 60_000;
+const PAUSED_PRESENCE_LEASE_MS = 30 * 60_000;
 
 const SITE_ORIGINS = new Set(["https://music.maxxtopia.com", "https://www.music.maxxtopia.com"]);
 
@@ -232,14 +236,38 @@ function broadcast(value: unknown): void {
     for (const client of clients) writeSse(client.response, value);
 }
 
+function hasConnectedPresenceSession(): boolean {
+    for (const client of clients) {
+        if (client.session && !client.response.writableEnded && validToken(sessions, client.session)) return true;
+    }
+    return false;
+}
+
+function leaseExpiresAtFor(value: Snapshot): number {
+    if (value.kind !== "track") return 0;
+    if (value.is_playing && value.duration_ms > 0) {
+        const remainingMs = Math.max(0, value.duration_ms - value.progress_ms);
+        return Date.now() + Math.max(PRESENCE_LEASE_MS, remainingMs + PRESENCE_END_GRACE_MS);
+    }
+    // Paused tracks should remain visible while the site is still connected.
+    // This longer fallback is only for a force-closed page that never got to
+    // send its explicit idle snapshot.
+    return Date.now() + PAUSED_PRESENCE_LEASE_MS;
+}
+
 function publish(value: Snapshot): void {
     snapshot = value;
-    presenceLeaseExpiresAt = value.kind === "track" ? Date.now() + PRESENCE_LEASE_MS : 0;
+    presenceLeaseExpiresAt = leaseExpiresAtFor(value);
     broadcast(value);
 }
 
 function expireStalePresence(): void {
-    if (snapshot.kind === "track" && presenceLeaseExpiresAt > 0 && presenceLeaseExpiresAt <= Date.now()) {
+    if (
+        snapshot.kind === "track" &&
+        !hasConnectedPresenceSession() &&
+        presenceLeaseExpiresAt > 0 &&
+        presenceLeaseExpiresAt <= Date.now()
+    ) {
         publish(IDLE);
     }
 }
