@@ -50,7 +50,8 @@ let refreshGeneration = 0;
 let transportOfflineFailures = 0;
 let lastActivityJson = "";
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-const assetIdCache = new Map<string, string | null>();
+const assetIdCache = new Map<string, string>();
+const assetIdPending = new Map<string, Promise<string | undefined>>();
 
 const settings = definePluginSettings({
     liveSync: {
@@ -82,7 +83,9 @@ function setActivity(activity: any | null) {
 
 function syncActivityPriority() {
     const s = settings.store;
-    setPlaylistmaxxingPresenceActive(Boolean(s.showWhenIdle || current?.playing));
+    // A paused track is still an active, user-owned presence. The player card
+    // and the Rich Presence should remain visible until the site sends idle.
+    setPlaylistmaxxingPresenceActive(Boolean(s.showWhenIdle || current));
 }
 
 function cleanText(value: unknown): string | undefined {
@@ -92,27 +95,36 @@ function cleanText(value: unknown): string | undefined {
 
 async function resolveAssetId(url: string): Promise<string | undefined> {
     const cached = assetIdCache.get(url);
-    if (cached !== undefined || assetIdCache.has(url)) return cached ?? undefined;
-    try {
-        // Discord's activity payload needs the app-scoped external-asset id
-        // returned by this resolver. Sending the public URL itself renders as
-        // a question-mark placeholder in the Rich Presence card.
-        const ids = await ApplicationAssetUtils.fetchAssetIds(APP_ID, [url]);
-        const id = ids?.[0] || null;
-        assetIdCache.set(url, id);
-        return id ?? undefined;
-    } catch {
-        // Keep the activity usable if an image host is temporarily unavailable.
-        assetIdCache.set(url, null);
-        return undefined;
-    }
+    if (cached) return cached;
+    const pending = assetIdPending.get(url);
+    if (pending) return pending;
+
+    const request = (async () => {
+        try {
+            // Discord's activity payload needs the app-scoped external-asset id
+            // returned by this resolver. Sending the public URL itself renders as
+            // a question-mark placeholder in the Rich Presence card.
+            const ids = await ApplicationAssetUtils.fetchAssetIds(APP_ID, [url]);
+            const id = ids?.[0] || undefined;
+            // Do not permanently cache a transient resolver failure. A later
+            // track update or reconnect should get another chance to show art.
+            if (id) assetIdCache.set(url, id);
+            return id;
+        } catch {
+            // Keep the activity usable if an image host is temporarily unavailable.
+            return undefined;
+        } finally {
+            assetIdPending.delete(url);
+        }
+    })();
+    assetIdPending.set(url, request);
+    return request;
 }
 
 async function buildActivity(): Promise<any | null> {
     const s = settings.store;
     const song = current;
     if (!song && !s.showWhenIdle) return null;
-    if (song && !song.playing && !s.showWhenIdle) return null;
 
     const title = cleanText(song?.title);
     const artist = cleanText(song?.artist);
@@ -120,13 +132,14 @@ async function buildActivity(): Promise<any | null> {
         resolveAssetId(PLAYLISTMAXXING_LOGO_URL),
         song?.art ? resolveAssetId(song.art) : Promise.resolve(undefined)
     ]);
+    const resolvedLargeImage = largeImage || smallImage;
     const assets: Record<string, string> = {};
     if (smallImage) {
         assets.small_image = smallImage;
         assets.small_text = "Playlistmaxxing • music.maxxtopia.com";
     }
-    if (largeImage) {
-        assets.large_image = largeImage;
+    if (resolvedLargeImage) {
+        assets.large_image = resolvedLargeImage;
         // Keep the artwork tooltip useful without repeating the complete title
         // and artist that Discord already displays in details/state.
         assets.large_text = artist || "Playlistmaxxing artwork";
@@ -170,17 +183,24 @@ async function refresh() {
 }
 
 function selectCurrentSong(): Song | null {
-    // Prefer the new built-in bridge when both transports report a track. If a
-    // user has not updated the website yet, the legacy hub can still be the
-    // only live source, so never let an idle bridge hide a live legacy track.
-    const live = TRANSPORTS
-        .map(transport => transportSongs.get(transport.key))
-        .find(song => song?.playing);
-    if (live) return live;
-    if (settings.store.showWhenIdle) {
-        return TRANSPORTS.map(transport => transportSongs.get(transport.key)).find(Boolean) ?? null;
+    const bridge = transportSongs.get("bridge");
+    const legacy = transportSongs.get("legacy");
+
+    // The built-in bridge is authoritative whenever it has reported anything,
+    // including a paused track. This prevents a stale legacy snapshot from
+    // resurrecting an old song after the site explicitly pauses or idles.
+    if (bridge) return bridge;
+    if (bridge === null) {
+        // Older website builds may still be connected to the legacy hub. Keep
+        // that compatibility path only while it is genuinely playing (or the
+        // user explicitly enabled an idle presence).
+        return legacy?.playing || settings.store.showWhenIdle ? legacy ?? null : null;
     }
-    return null;
+
+    // Before the built-in bridge has answered, retain the legacy source for
+    // older installs. A paused snapshot is still intentional state and should
+    // freeze rather than disappear until the site sends an explicit idle.
+    return legacy ?? null;
 }
 
 function refreshSelectedSong() {
@@ -285,9 +305,9 @@ function connect() {
 
 function reconnect() {
     transportOfflineFailures = 0;
-    transportSongs.clear();
     connect();
     if (!settings.store.liveSync) {
+        transportSongs.clear();
         current = null;
     }
     void syncSnapshot().finally(() => refresh());

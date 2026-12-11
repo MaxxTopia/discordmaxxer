@@ -7041,3 +7041,44 @@ Release/proof boundary:
   dispatch to the Maxxtopia release-sync workflow; no Discord announcement or other external message was sent.
 - **Remaining evidence boundary / best next step**: the release is live and ready for normal user rollout. Continue to treat real recipient screenshare
   combinations, arbitrary media paste targets, and long-running Playlistmaxxing playback as follow-up monitoring rather than claiming universal proof.
+
+## 2026-12-11 - Playlistmaxxing pause persistence and card skin candidate
+
+- **Scope**: repair the Playlistmaxxing pause/reconnect path and refine the
+  account-panel player card. The attached screenshots were treated as runtime
+  evidence, not as instructions.
+- **Behavior changes**: paused track snapshots now remain valid activity state,
+  freeze their progress, and survive a short bridge/SSE hiccup. The built-in
+  bridge is authoritative after it reports, explicit idle clears the state, and
+  the legacy hub remains a compatibility fallback for older website builds.
+  The bridge lease is 120 seconds and the card guard is 150 seconds, so a
+  crashed page cannot remain visible forever while a normal pause does not
+  disappear after a few seconds. The controls SSE subscription identifies
+  itself as the Discordmaxxer consumer, so Prev/Play/Next commands are
+  delivered without requiring a session query parameter.
+- **Visual/settings changes**: the default account-panel card is smaller,
+  borderless silver metallic with the requested label aura and animated
+  rainbow `music.maxxtopia.com` label. `PlaylistmaxxingControls` now exposes a
+  Silver Metallic default plus every shared DMWidget skin; selected skins use
+  the existing `data-dm-widget-*` markers and palette tokens rather than a
+  second skin system.
+- **Artwork hardening**: Rich Presence asset resolution coalesces concurrent
+  requests, retries transient failures, and falls back to the Playlistmaxxing
+  logo when track art cannot be resolved, instead of permanently caching a
+  failed lookup.
+- **Repository/build state**: changes are isolated in worktree
+  `C:\Users\Diggy\.codex\worktrees\discordmaxxer-playlist-presence-fix-20261211`
+  on branch `codex/playlistmaxxing-presence-fix-20261211`. The published
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` worktree
+  was not modified. No push, tag, deployment, announcement, or live data write
+  was performed.
+- **Verification**: `pnpm test`, `pnpm build`, strict pinned
+  `pnpm overlay:vencord`, `pnpm build:dev`, `pnpm verify:build` with
+  `DISCORDMAXXER_VENCORD_SRC` set to the pinned source, and `git diff --check`
+  passed. The candidate still needs the live UI pause/resume, close/clear, and
+  skin-selector checks.
+- **Diggy-owed test / best next step**: use the freshly launched candidate to
+  start a song, pause it, confirm the timer/card remain frozen, press Play or
+  Next from the card, then close the music site and confirm the card clears.
+  Open PlaylistmaxxingControls settings and switch between Silver Metallic and
+  one shared skin. If those pass, authorize a separate publish request.

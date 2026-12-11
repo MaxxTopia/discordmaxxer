@@ -27,7 +27,10 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const CONTROL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TRACK_DURATION_MS = 8 * 60 * 60 * 1000;
 const MAX_ART_URL_LENGTH = 2048;
-const PRESENCE_LEASE_MS = 22_000;
+// The site sends a fresh snapshot every few seconds. Keep a generous
+// last-known-good lease as a crash/force-close guard, while an explicit idle
+// snapshot still clears presence immediately when the page closes.
+const PRESENCE_LEASE_MS = 120_000;
 
 const SITE_ORIGINS = new Set(["https://music.maxxtopia.com", "https://www.music.maxxtopia.com"]);
 
@@ -57,7 +60,11 @@ type TrackSnapshot = {
 };
 
 type Snapshot = IdleSnapshot | TrackSnapshot;
-type SseClient = { response: ServerResponse; session?: string };
+type SseClient = {
+    response: ServerResponse;
+    session?: string;
+    consumer?: "discordmaxxer";
+};
 
 const IDLE: IdleSnapshot = { t: "nowplaying", kind: "idle" };
 let snapshot: Snapshot = IDLE;
@@ -329,13 +336,14 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
             sendError(response, origin, 401, "session expired");
             return;
         }
+        const consumer = parsed.query.get("consumer") === "discordmaxxer" ? "discordmaxxer" : undefined;
         response.statusCode = 200;
         response.setHeader("Content-Type", "text/event-stream; charset=utf-8");
         response.setHeader("Cache-Control", "no-cache, no-store");
         response.setHeader("Connection", "keep-alive");
         applyCors(response, origin);
         response.flushHeaders();
-        const client = { response, session };
+        const client: SseClient = { response, session, consumer };
         clients.add(client);
         writeSse(response, snapshot);
         request.on("close", () => clients.delete(client));
@@ -391,7 +399,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
             }
             let delivered = 0;
             for (const client of clients) {
-                if (client.session && validToken(sessions, client.session)) {
+                if (client.consumer === "discordmaxxer" || (client.session && validToken(sessions, client.session))) {
                     writeSse(client.response, { t: "command", command });
                     delivered++;
                 }

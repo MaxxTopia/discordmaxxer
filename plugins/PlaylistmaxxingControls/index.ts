@@ -11,8 +11,11 @@
  */
 
 import { managedStyleRootNode } from "@api/Styles";
+import { definePluginSettings } from "@api/Settings";
 import { createAndAppendStyle } from "@utils/css";
-import definePlugin from "@utils/types";
+import definePlugin, { OptionType } from "@utils/types";
+
+import { WIDGET_STYLE_PRESETS } from "../_dm-shared/widgetStylePresets";
 
 const BRIDGE_BASE = "http://127.0.0.1:47847/v1/playlistmaxxing";
 const NOW_PLAYING_URL = `${BRIDGE_BASE}/now-playing`;
@@ -24,7 +27,11 @@ const SPOTIFY_SLOT_SELECTOR = '[data-dm-spotify-slot="true"]';
 const CARD_ID = "dm-playlistmaxxing-controls";
 const LOGO_URL = "https://maxxtopia.com/logos/playlistmaxxing.webp";
 const POLL_INTERVAL_MS = 8_000;
-const STALE_AFTER_MS = 25_000;
+const METALLIC_SKIN = "metallic";
+// The site sends snapshots frequently and publishes an explicit idle state on
+// close. This longer guard covers a brief renderer/network hiccup without
+// making a crashed page appear to play forever.
+const STALE_AFTER_MS = 150_000;
 
 type Track = {
     title: string;
@@ -53,30 +60,47 @@ let controlTokenExpiresAt = 0;
 let commandBusy = false;
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 
+const settings = definePluginSettings({
+    skin: {
+        type: OptionType.SELECT,
+        description: "Account-panel appearance. Silver Metallic is the borderless default; the other choices reuse the shared DMWidget skins and effects.",
+        default: METALLIC_SKIN,
+        options: [
+            { label: "Silver Metallic (default)", value: METALLIC_SKIN, default: true },
+            ...WIDGET_STYLE_PRESETS.map(preset => ({ label: preset.name, value: preset.id }))
+        ],
+        onChange: () => scheduleRender()
+    }
+});
+
 const PLAYER_CSS = `
     #${CARD_ID} {
         box-sizing: border-box;
         width: 100%;
         min-width: 0;
-        padding: 8px 10px 9px;
+        padding: 6px 8px 7px;
         color: var(--text-normal, #f2f3f5);
-        background: linear-gradient(135deg, rgba(33, 20, 52, .98), rgba(20, 28, 54, .98));
-        border: 1px solid rgba(226, 91, 255, .52);
+        background:
+            linear-gradient(122deg, rgba(255, 255, 255, .18), transparent 22%, transparent 68%, rgba(255, 255, 255, .1)),
+            repeating-linear-gradient(118deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 7px),
+            linear-gradient(135deg, #6d7481 0%, #3a414f 27%, #171d2a 57%, #59616e 100%);
+        border: none;
+        outline: none;
         border-radius: 8px;
-        box-shadow: 0 5px 16px rgba(0, 0, 0, .28), 0 0 16px rgba(226, 91, 255, .11);
+        box-shadow: 0 5px 16px rgba(0, 0, 0, .34), 0 0 14px rgba(167, 185, 219, .16);
         font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif);
         contain: layout paint;
     }
     #${CARD_ID} .dm-pm-head {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         min-width: 0;
     }
     #${CARD_ID} .dm-pm-art {
-        width: 38px;
-        height: 38px;
-        flex: 0 0 38px;
+        width: 34px;
+        height: 34px;
+        flex: 0 0 34px;
         object-fit: cover;
         border-radius: 5px;
         background: rgba(0, 0, 0, .28);
@@ -87,12 +111,14 @@ const PLAYER_CSS = `
         flex: 1;
     }
     #${CARD_ID} .dm-pm-label {
-        color: #d6a4ff;
-        font-size: 10px;
+        color: #f5d9ff;
+        font-size: 9px;
         font-weight: 700;
         letter-spacing: .035em;
         line-height: 12px;
         text-transform: uppercase;
+        text-shadow: 0 0 4px rgba(224, 128, 255, .98), 0 0 11px rgba(178, 86, 255, .78);
+        animation: dm-pm-label-aura 2.4s ease-in-out infinite;
     }
     #${CARD_ID} .dm-pm-title,
     #${CARD_ID} .dm-pm-artist {
@@ -102,18 +128,18 @@ const PLAYER_CSS = `
     }
     #${CARD_ID} .dm-pm-title {
         color: var(--header-primary, #fff);
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 700;
-        line-height: 16px;
+        line-height: 15px;
     }
     #${CARD_ID} .dm-pm-artist {
         color: var(--text-muted, #b5bac1);
-        font-size: 11px;
-        line-height: 14px;
+        font-size: 10px;
+        line-height: 13px;
     }
     #${CARD_ID} .dm-pm-progress {
         height: 3px;
-        margin: 8px 0 3px;
+        margin: 6px 0 3px;
         overflow: hidden;
         background: rgba(255, 255, 255, .14);
         border-radius: 3px;
@@ -137,12 +163,12 @@ const PLAYER_CSS = `
         align-items: center;
         justify-content: center;
         gap: 6px;
-        margin-top: 7px;
+        margin-top: 5px;
     }
     #${CARD_ID} .dm-pm-action {
         min-width: 42px;
-        height: 24px;
-        padding: 0 8px;
+        height: 22px;
+        padding: 0 7px;
         color: var(--interactive-normal, #dbdee1);
         background: rgba(255, 255, 255, .09);
         border: 1px solid rgba(255, 255, 255, .12);
@@ -150,7 +176,7 @@ const PLAYER_CSS = `
         cursor: pointer;
         font-size: 10px;
         font-weight: 700;
-        line-height: 22px;
+        line-height: 20px;
     }
     #${CARD_ID} .dm-pm-action[data-command="toggle"] {
         min-width: 58px;
@@ -171,6 +197,42 @@ const PLAYER_CSS = `
         color: var(--text-muted, #949ba4);
         font-size: 9px;
         text-align: center;
+    }
+    #${CARD_ID} .dm-pm-site {
+        color: #fff;
+        font-weight: 700;
+        background: linear-gradient(90deg, #ff7590, #ffd166, #73e6bb, #68cfff, #c89bff, #ff7590);
+        background-size: 260% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: dm-pm-site-rainbow 4.8s linear infinite;
+    }
+    /* When a shared widget skin is selected, DMWidget supplies the full
+     * animated skin rules. These low-specificity tokens keep the card
+     * recognizable even if DMWidget is disabled independently. */
+    #${CARD_ID}[data-dm-widget-skin] {
+        background-color: var(--dmw-skin-surface, #101522);
+        border: 1px solid color-mix(in srgb, var(--dmw-skin-accent, #7c7dff) 62%, transparent);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--dmw-skin-accent, #7c7dff) 16%, transparent), 0 7px 20px color-mix(in srgb, var(--dmw-skin-accent, #7c7dff) 18%, transparent);
+    }
+    @keyframes dm-pm-label-aura {
+        0%, 100% {
+            text-shadow: 0 0 4px rgba(224, 128, 255, .92), 0 0 10px rgba(178, 86, 255, .68);
+        }
+        50% {
+            text-shadow: 0 0 5px rgba(255, 180, 255, 1), 0 0 15px rgba(198, 105, 255, .95), 0 0 22px rgba(116, 140, 255, .46);
+        }
+    }
+    @keyframes dm-pm-site-rainbow {
+        from { background-position: 0% 50%; }
+        to { background-position: 260% 50%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #${CARD_ID} .dm-pm-label,
+        #${CARD_ID} .dm-pm-site {
+            animation: none;
+        }
     }
 `;
 
@@ -269,7 +331,7 @@ function ensureCard(): HTMLDivElement | null {
             </div>
         </div>
         <div class="dm-pm-progress"><div class="dm-pm-progress-bar" data-dm-pm-progress-bar></div></div>
-        <div class="dm-pm-meta"><span data-dm-pm-times>0:00 / 0:00</span><span>music.maxxtopia.com</span></div>
+        <div class="dm-pm-meta"><span data-dm-pm-times>0:00 / 0:00</span><span class="dm-pm-site">music.maxxtopia.com</span></div>
         <div class="dm-pm-actions">
             <button class="dm-pm-action" data-command="previous" type="button" aria-label="Previous track">Prev</button>
             <button class="dm-pm-action" data-command="toggle" type="button" aria-label="Pause Playlistmaxxing">Pause</button>
@@ -295,6 +357,38 @@ function ensureCard(): HTMLDivElement | null {
     return card;
 }
 
+function applySkin(root: HTMLDivElement): void {
+    const selected = String(settings.store.skin ?? METALLIC_SKIN);
+    const preset = WIDGET_STYLE_PRESETS.find(item => item.id === selected);
+    if (!preset) {
+        root.removeAttribute("data-dm-widget-card-root");
+        root.removeAttribute("data-dm-widget-skin");
+        root.removeAttribute("data-dm-widget-frame");
+        root.removeAttribute("data-dm-widget-ornament");
+        root.removeAttribute("data-dm-widget-motion");
+        root.removeAttribute("data-dm-widget-top-layout");
+        root.removeAttribute("data-dm-widget-bottom-layout");
+        root.style.removeProperty("--dmw-skin-accent");
+        root.style.removeProperty("--dmw-skin-secondary");
+        root.style.removeProperty("--dmw-skin-surface");
+        return;
+    }
+
+    // These are the same markers DMWidget uses for its own card roots. The
+    // shared renderer can therefore style this account-panel card without a
+    // second copy of every skin's gradients, ornaments, and motion effects.
+    root.dataset.dmWidgetCardRoot = "true";
+    root.dataset.dmWidgetSkin = preset.id;
+    root.dataset.dmWidgetFrame = preset.frame;
+    root.dataset.dmWidgetOrnament = preset.ornament;
+    root.dataset.dmWidgetMotion = preset.motion;
+    root.dataset.dmWidgetTopLayout = preset.topLayout;
+    root.dataset.dmWidgetBottomLayout = preset.bottomLayout;
+    root.style.setProperty("--dmw-skin-accent", preset.accent);
+    root.style.setProperty("--dmw-skin-secondary", preset.secondary);
+    root.style.setProperty("--dmw-skin-surface", preset.surface);
+}
+
 function render(): void {
     const track = currentTrack;
     if (!track || Date.now() - lastSnapshotAt > STALE_AFTER_MS) {
@@ -303,6 +397,7 @@ function render(): void {
     }
     const root = ensureCard();
     if (!root) return;
+    applySkin(root);
     const title = root.querySelector<HTMLElement>("[data-dm-pm-title]");
     const artist = root.querySelector<HTMLElement>("[data-dm-pm-artist]");
     const art = root.querySelector<HTMLImageElement>("[data-dm-pm-art]");
@@ -396,7 +491,7 @@ async function sendCommand(command: Command): Promise<void> {
 function connectEvents(): void {
     eventSource?.close();
     try {
-        eventSource = new EventSource(EVENTS_URL);
+        eventSource = new EventSource(`${EVENTS_URL}?consumer=discordmaxxer`);
         eventSource.onmessage = event => {
             try {
                 applySnapshot(JSON.parse(event.data));
@@ -431,6 +526,7 @@ export default definePlugin({
         "Adds a Spotify-like Playlistmaxxing player and fail-closed playback controls above the Discord account panel.",
     authors: [{ name: "Diggy", id: 0n }],
     enabledByDefault: true,
+    settings,
 
     start() {
         style = createAndAppendStyle("dm-playlistmaxxing-controls", managedStyleRootNode);
