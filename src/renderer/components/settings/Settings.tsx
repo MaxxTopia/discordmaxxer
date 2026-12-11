@@ -68,8 +68,8 @@ const SettingsOptions: Record<string, Array<BooleanSetting | SettingsComponent>>
             key: "screensharePerWindowAudio",
             title: "Isolated application audio (anti-echo)",
             description:
-                "When sharing an application window with sound, captures audio exclusively from that app. Callers in voice chat will never hear their own voices echoing or other background desktop sounds. When sharing a whole screen, system audio is shared. Requires an app restart if changed.",
-            defaultValue: true,
+                "When enabled, Discordmaxxer tries to capture audio exclusively from the shared application so callers do not hear their own voices or other desktop sounds. If native capture is unavailable, it keeps normal Discord share audio so the stream still works. When sharing a whole screen, system audio is shared. Requires an app restart if changed.",
+            defaultValue: false,
             invisible: () => !isWindows
         }
     ],
@@ -78,7 +78,7 @@ const SettingsOptions: Record<string, Array<BooleanSetting | SettingsComponent>>
             key: "micNoiseSuppression",
             title: "Microphone noise suppression (RNNoise)",
             description:
-                "Removes background noise (fans, hum, hiss, keyboard) from your mic using an in-app AI filter. This is Discordmaxxer's replacement for Discord's Krisp, which can't run in a non-official client. On by default; it automatically disables the browser's own noise suppression so the two don't double-process. Takes effect next time you connect to voice.",
+                "Removes background noise (fans, hum, hiss, keyboard) from your mic using an in-app filter. Discordmaxxer still uses Discord's normal WebRTC voice path; this optional filter adds CPU work because official Discord's native Krisp module is unavailable here. Disable it to test the unfiltered voice path. Takes effect next time you connect to voice.",
             defaultValue: true
         }
     ],

@@ -30,7 +30,6 @@ import {
 } from "@vencord/types/webpack/common";
 import type { Dispatch, SetStateAction } from "react";
 import { getLiveScreenShareVideoTrack } from "renderer/patches/screenShareTrackRegistry";
-import { addPatch } from "renderer/patches/shared";
 import { settleScreenShareVideoQuality } from "renderer/patches/videoQuality";
 import { State, useSettings, useVesktopState } from "renderer/settings";
 import { isLinux, isWindows } from "renderer/utils";
@@ -83,67 +82,19 @@ export let currentSettings: StreamSettings | null = null;
 // leak incoming call audio back into the screenshare.
 export let currentSourceId: string | null = null;
 
+export function clearScreenShareSelection() {
+    currentSettings = null;
+    currentSourceId = null;
+}
+
 const logger = new Logger("VesktopScreenShare");
 
-addPatch({
-    patches: [
-        {
-            find: "this.getDefaultGoliveQuality()",
-            replacement: {
-                match: /this\.getDefaultGoliveQuality\(\)/,
-                replace: "$self.patchStreamQuality($&)"
-            }
-        }
-    ],
-    patchStreamQuality(opts: any) {
-        // Fail-safe: this runs inline inside Discord's getDefaultGoliveQuality()
-        // during stream/RTC negotiation. A throw here aborts stream setup and
-        // can surface as a stuck connection — so never let this function throw.
-        try {
-            const { screenshareQuality } = State.store;
-            if (!screenshareQuality || !opts) return opts;
-
-            // Number(undefined) is NaN. A partially-initialized quality store
-            // would otherwise poison every value below (NaN width/bitrate),
-            // and a NaN encoder bitrate is invalid input that breaks WebRTC
-            // negotiation. Fall back to safe 720p30 defaults.
-            const framerate = Number(screenshareQuality.frameRate) || 30;
-            const height = Number(screenshareQuality.resolution) || 720;
-            const width = Math.round(height * (16 / 9));
-
-            // bitrateTarget tunes how aggressively WebRTC drives the encoder.
-            // Upstream's 600 Kbps target is VOIP-grade and produces visibly
-            // choppy motion on fast-paced gameplay (Fortnite/Valorant) even at
-            // 1080p60 because the encoder is configured to aim low. Compute a
-            // bits-per-pixel-per-frame budget instead so a 480p15 share stays
-            // light and a 1080p60 share gets real bandwidth.
-            //
-            // Use a practical motion budget, but let WebRTC adapt below the
-            // target when the sender or upload path is under pressure. The old
-            // 60% minimum looked good on paper but could pin a 1080p60 share
-            // near 4.8 Mbps and produce freeze frames when the real path could
-            // not sustain it. A low floor is intentionally safer: a soft,
-            // lower-bitrate frame is preferable to a stalled stream.
-            const bitrateMax = 8_000_000;
-            const bitrateTarget = Math.max(500_000, Math.min(bitrateMax, Math.round(width * height * framerate * 0.1)));
-            const bitrateMin = 0;
-
-            Object.assign(opts, {
-                bitrateMin,
-                bitrateMax,
-                bitrateTarget
-            });
-            const dims = { framerate, width, height, pixelCount: height * width };
-            // Guard both: Discord's quality shape isn't contractually
-            // guaranteed to carry encode/capture on every client build.
-            if (opts.encode) Object.assign(opts.encode, dims);
-            if (opts.capture) Object.assign(opts.capture, dims);
-        } catch (e) {
-            logger.error("patchStreamQuality failed, returning opts unmodified:", e);
-        }
-        return opts;
-    }
-});
+// Keep Discord's native Go Live quality negotiation intact. The picker still
+// applies the user's saved resolution and frame rate after the sender exists
+// (see settleScreenShareVideoQuality below), but mutating getDefaultGoliveQuality
+// before a capture is attached can create a sender that advertises LIVE without
+// delivering frames to viewers. Native negotiation is the compatibility path;
+// the post-submit quality pass remains the optional tuning layer.
 
 if (isLinux) {
     onceReady.then(() => {

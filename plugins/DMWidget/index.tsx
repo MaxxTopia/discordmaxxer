@@ -5295,12 +5295,14 @@ function syncHeaderAvatarSurface(root: HTMLElement): void {
 }
 
 function discordSurfaceSkinTarget(element: HTMLElement): boolean {
+    if (isDiscordMessageLike(element)) return false;
     return isOpenDiscordConversationRow(element)
         || isDiscordAccountPanel(element)
         || isOpenDiscordConversationHeader(element);
 }
 
 function discordSurfaceSkinBlocked(element: HTMLElement): boolean {
+    if (isDiscordMessageLike(element)) return true;
     const className = typeof element.className === "string" ? element.className : "";
     const role = element.getAttribute("role") ?? "";
     if (isDiscordChannelRow(element)) return !isOpenDiscordConversationRow(element);
@@ -5345,10 +5347,32 @@ function visibleSurfaceSkinTarget(element: HTMLElement): boolean {
     }
 }
 
+// Discord's message renderer also uses semantic ARTICLE/LISTITEM nodes and
+// can include activity/game text in the same subtree. Those nodes must never
+// become widget skin roots: doing so moves avatar/header spacing rules onto a
+// normal message and produces the "widget took over my message" defect. Keep
+// this detector limited to Discord's message-owned attributes and class
+// families rather than matching arbitrary message text.
+function isDiscordMessageLike(element: HTMLElement | null): boolean {
+    for (let current = element, depth = 0; current && depth < 10; depth++, current = current.parentElement) {
+        if (current.hasAttribute("data-message-id")
+            || current.hasAttribute("data-message-author-id")
+            || current.matches("[data-list-item-id^='chat-messages-' i], [id^='message-content-' i], [id^='message-username-' i]")) {
+            return true;
+        }
+        const className = typeof current.className === "string" ? current.className : "";
+        if (/(?:^|[\s_-])(?:message|messageContent|contents|cozyMessage|compactMessage)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function widgetSurfaceLike(element: HTMLElement): boolean {
     const className = typeof element.className === "string" ? element.className : "";
     const role = element.getAttribute("role") ?? "";
     const tagName = element.tagName.toUpperCase();
+    if (isDiscordMessageLike(element)) return true;
     const semanticCard = tagName === "ARTICLE" || role === "article" || role === "listitem";
     const explicitCard = /(?:^|[\s_-])card(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)
         || /Card(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/.test(className);
@@ -5360,6 +5384,7 @@ function widgetSurfaceLike(element: HTMLElement): boolean {
 }
 
 function widgetCardLike(element: HTMLElement): boolean {
+    if (isDiscordMessageLike(element)) return false;
     const className = typeof element.className === "string" ? element.className : "";
     const role = element.getAttribute("role") ?? "";
     const tagName = element.tagName.toUpperCase();
@@ -5387,6 +5412,7 @@ function widgetCardContainerLike(element: HTMLElement): boolean {
 }
 
 function widgetSkinCardCandidate(element: HTMLElement, appHints: string[] = [], knownAppId = ""): boolean {
+    if (isDiscordMessageLike(element)) return false;
     if (discordSurfaceSkinTarget(element) || discordSurfaceSkinBlocked(element)) return false;
     if (!widgetCardLike(element)) return false;
     if (widgetCardContainerLike(element)) return false;
@@ -5470,6 +5496,7 @@ function nestedWidgetCardRoot(surface: HTMLElement, appHints: string[]): HTMLEle
 
 function widgetCardRoot(element: HTMLElement, appId = "", hints?: Map<string, string[]>): HTMLElement | null {
     const appHints = appId ? (hints?.get(appId) ?? []) : [];
+    if (isDiscordMessageLike(element)) return null;
     // Keep the accidental-but-liked Discord chrome in the separate surface
     // renderer. Returning this root lets the guarded app-id resolver hand it
     // to the surface branch without ever granting it the full widget CSS.
@@ -5491,6 +5518,7 @@ function widgetCardRoot(element: HTMLElement, appId = "", hints?: Map<string, st
     let current: HTMLElement | null = element;
     for (let depth = 0; current && depth < WIDGET_CARD_MAX_ANCESTOR_DEPTH; depth++, current = current.parentElement) {
         try {
+            if (isDiscordMessageLike(current)) continue;
             const rect = current.getBoundingClientRect();
             if (rect.width < 120 || rect.height < 40) continue;
             const className = typeof current.className === "string" ? current.className : "";
@@ -5570,6 +5598,7 @@ function widgetApplicationMatch(
     hints: Map<string, string[]>,
     preferredAppId = ""
 ): WidgetCardMatch | null {
+    if (isDiscordMessageLike(element)) return null;
     const now = Date.now();
     const cached = widgetApplicationCache.get(element);
     const knownSignature = Array.from(known).sort().join(",");
@@ -6181,6 +6210,13 @@ function clearUnmarkedWidgetSkinTargets(): void {
 }
 
 function applyWidgetSkin(root: HTMLElement, preset: WidgetStylePreset, appId: string): void {
+    // Final defense in depth: discovery and application-id resolution both
+    // reject message-owned nodes, but a stale React/cache result must not be
+    // able to reapply a widget skin after Discord remounts a message.
+    if (isDiscordMessageLike(root)) {
+        clearWidgetSkinRoot(root);
+        return;
+    }
     observeWidgetSkinVisibility(root);
     const alreadyTracked = widgetSkinRoots.has(root);
     const wasPlayingCard = root.dataset.dmWidgetPlayingCard === "true";
@@ -6233,6 +6269,7 @@ function applyWidgetSkin(root: HTMLElement, preset: WidgetStylePreset, appId: st
 }
 
 function isDiscordmaxxerPlayingCard(element: HTMLElement): boolean {
+    if (isDiscordMessageLike(element)) return false;
     if (!widgetCardLike(element)) return false;
     // Exclude historical / recent activity cards
     if (element.closest('[class*="recentActivity" i], [class*="activityFeed" i], [class*="recent" i]')) return false;

@@ -18,6 +18,7 @@ const requiredPlugins = [
   "DMTranslate",
   "DMWidget",
   "PlaylistmaxxingPresence",
+  "PlaylistmaxxingControls",
   "TournamentMode",
   "VideoBackground",
 ];

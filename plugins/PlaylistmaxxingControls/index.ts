@@ -1,0 +1,464 @@
+/*
+ * Discordmaxxer - Playlistmaxxing account-panel controls
+ * Copyright (c) 2026 Diggy
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Renders a small, Spotify-like player above the Discord account panel when
+ * Playlistmaxxing is actively broadcasting. The loopback bridge is optional:
+ * if it is unavailable this plugin removes its card and does nothing else.
+ * Playback commands are only sent through a short-lived, in-memory token and
+ * are never faked locally; the web player remains the source of truth.
+ */
+
+import { managedStyleRootNode } from "@api/Styles";
+import { createAndAppendStyle } from "@utils/css";
+import definePlugin from "@utils/types";
+
+const BRIDGE_BASE = "http://127.0.0.1:47847/v1/playlistmaxxing";
+const NOW_PLAYING_URL = `${BRIDGE_BASE}/now-playing`;
+const EVENTS_URL = `${BRIDGE_BASE}/events`;
+const CONTROL_SESSION_URL = `${BRIDGE_BASE}/control-session`;
+const CONTROL_URL = `${BRIDGE_BASE}/control`;
+const ACCOUNT_PANEL_SELECTOR = '[class*="panels_"]';
+const SPOTIFY_SLOT_SELECTOR = '[data-dm-spotify-slot="true"]';
+const CARD_ID = "dm-playlistmaxxing-controls";
+const LOGO_URL = "https://maxxtopia.com/logos/playlistmaxxing.webp";
+const POLL_INTERVAL_MS = 8_000;
+const STALE_AFTER_MS = 25_000;
+
+type Track = {
+    title: string;
+    artist: string;
+    album: string;
+    artUrl: string;
+    durationMs: number;
+    progressMs: number;
+    isPlaying: boolean;
+};
+
+type Command = "toggle" | "next" | "previous";
+
+let style: HTMLStyleElement | null = null;
+let card: HTMLDivElement | null = null;
+let observer: MutationObserver | null = null;
+let eventSource: EventSource | null = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let progressTimer: ReturnType<typeof setInterval> | null = null;
+let renderRaf = 0;
+let renderScheduled = false;
+let currentTrack: Track | null = null;
+let lastSnapshotAt = 0;
+let controlToken = "";
+let controlTokenExpiresAt = 0;
+let commandBusy = false;
+let statusTimer: ReturnType<typeof setTimeout> | null = null;
+
+const PLAYER_CSS = `
+    #${CARD_ID} {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding: 8px 10px 9px;
+        color: var(--text-normal, #f2f3f5);
+        background: linear-gradient(135deg, rgba(33, 20, 52, .98), rgba(20, 28, 54, .98));
+        border: 1px solid rgba(226, 91, 255, .52);
+        border-radius: 8px;
+        box-shadow: 0 5px 16px rgba(0, 0, 0, .28), 0 0 16px rgba(226, 91, 255, .11);
+        font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif);
+        contain: layout paint;
+    }
+    #${CARD_ID} .dm-pm-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+    #${CARD_ID} .dm-pm-art {
+        width: 38px;
+        height: 38px;
+        flex: 0 0 38px;
+        object-fit: cover;
+        border-radius: 5px;
+        background: rgba(0, 0, 0, .28);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, .08);
+    }
+    #${CARD_ID} .dm-pm-copy {
+        min-width: 0;
+        flex: 1;
+    }
+    #${CARD_ID} .dm-pm-label {
+        color: #d6a4ff;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: .035em;
+        line-height: 12px;
+        text-transform: uppercase;
+    }
+    #${CARD_ID} .dm-pm-title,
+    #${CARD_ID} .dm-pm-artist {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    #${CARD_ID} .dm-pm-title {
+        color: var(--header-primary, #fff);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 16px;
+    }
+    #${CARD_ID} .dm-pm-artist {
+        color: var(--text-muted, #b5bac1);
+        font-size: 11px;
+        line-height: 14px;
+    }
+    #${CARD_ID} .dm-pm-progress {
+        height: 3px;
+        margin: 8px 0 3px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, .14);
+        border-radius: 3px;
+    }
+    #${CARD_ID} .dm-pm-progress-bar {
+        width: 0;
+        height: 100%;
+        background: linear-gradient(90deg, #e25bff, #7c7dff);
+        border-radius: inherit;
+        transition: width .25s linear;
+    }
+    #${CARD_ID} .dm-pm-meta {
+        display: flex;
+        justify-content: space-between;
+        color: var(--text-muted, #949ba4);
+        font-size: 9px;
+        line-height: 11px;
+    }
+    #${CARD_ID} .dm-pm-actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 7px;
+    }
+    #${CARD_ID} .dm-pm-action {
+        min-width: 42px;
+        height: 24px;
+        padding: 0 8px;
+        color: var(--interactive-normal, #dbdee1);
+        background: rgba(255, 255, 255, .09);
+        border: 1px solid rgba(255, 255, 255, .12);
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 22px;
+    }
+    #${CARD_ID} .dm-pm-action[data-command="toggle"] {
+        min-width: 58px;
+        color: #fff;
+        background: linear-gradient(135deg, #8e45ff, #d33bdc);
+        border-color: rgba(255, 255, 255, .22);
+    }
+    #${CARD_ID} .dm-pm-action:hover:not(:disabled) {
+        filter: brightness(1.14);
+    }
+    #${CARD_ID} .dm-pm-action:disabled {
+        cursor: default;
+        opacity: .52;
+    }
+    #${CARD_ID} .dm-pm-status {
+        min-height: 12px;
+        margin-top: 3px;
+        color: var(--text-muted, #949ba4);
+        font-size: 9px;
+        text-align: center;
+    }
+`;
+
+function isSafeHttpsUrl(value: unknown): value is string {
+    if (typeof value !== "string" || value.length > 2048) return false;
+    try {
+        return new URL(value).protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
+function normalizeTrack(value: any): Track | null {
+    if (!value || typeof value !== "object" || value.t !== "nowplaying" || value.kind !== "track") return null;
+    const title = typeof value.title === "string" ? value.title.trim().slice(0, 240) : "";
+    if (!title) return null;
+    const durationMs = Number.isFinite(value.duration_ms)
+        ? Math.max(0, Math.min(28_800_000, Math.round(value.duration_ms)))
+        : 0;
+    const progressMs = Number.isFinite(value.progress_ms)
+        ? Math.max(0, Math.min(durationMs || 28_800_000, Math.round(value.progress_ms)))
+        : 0;
+    return {
+        title,
+        artist: typeof value.artist === "string" ? value.artist.trim().slice(0, 180) : "",
+        album: typeof value.album === "string" ? value.album.trim().slice(0, 180) : "",
+        artUrl: isSafeHttpsUrl(value.art_url) ? value.art_url : LOGO_URL,
+        durationMs,
+        progressMs,
+        isPlaying: value.is_playing === true
+    };
+}
+
+function formatTime(ms: number): string {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, "0");
+    return `${minutes}:${seconds}`;
+}
+
+function getProgressMs(track: Track): number {
+    if (!track.isPlaying) return track.progressMs;
+    const elapsed = track.progressMs + Math.max(0, Date.now() - lastSnapshotAt);
+    return track.durationMs > 0 ? Math.min(track.durationMs, elapsed) : elapsed;
+}
+
+function showStatus(message: string): void {
+    if (statusTimer) clearTimeout(statusTimer);
+    const status = card?.querySelector<HTMLElement>("[data-dm-pm-status]");
+    if (status) status.textContent = message;
+    if (message) {
+        statusTimer = setTimeout(() => {
+            const currentStatus = card?.querySelector<HTMLElement>("[data-dm-pm-status]");
+            if (currentStatus) currentStatus.textContent = "";
+        }, 2200);
+    }
+}
+
+function setControlsDisabled(disabled: boolean): void {
+    card?.querySelectorAll<HTMLButtonElement>("[data-command]").forEach(button => {
+        button.disabled = disabled;
+    });
+}
+
+function updateProgress(): void {
+    if (!card || !currentTrack) return;
+    const progress = getProgressMs(currentTrack);
+    const fraction = currentTrack.durationMs > 0 ? Math.min(1, progress / currentTrack.durationMs) : 0;
+    const bar = card.querySelector<HTMLElement>("[data-dm-pm-progress-bar]");
+    const times = card.querySelector<HTMLElement>("[data-dm-pm-times]");
+    if (bar) bar.style.width = `${fraction * 100}%`;
+    if (times) times.textContent = `${formatTime(progress)} / ${formatTime(currentTrack.durationMs)}`;
+}
+
+function ensureCard(): HTMLDivElement | null {
+    if (card?.isConnected) return card;
+    const anchor = document.querySelector<HTMLElement>(SPOTIFY_SLOT_SELECTOR);
+    const accountPanel =
+        (anchor?.closest(ACCOUNT_PANEL_SELECTOR) as HTMLElement | null) ??
+        document.querySelector<HTMLElement>(ACCOUNT_PANEL_SELECTOR);
+    const parent = anchor?.parentElement ?? accountPanel;
+    if (!parent) return null;
+
+    card ??= document.createElement("div");
+    card.id = CARD_ID;
+    card.setAttribute("data-dm-account-surface", "true");
+    card.setAttribute("role", "region");
+    card.setAttribute("aria-label", "Playlistmaxxing player");
+    card.innerHTML = `
+        <div class="dm-pm-head">
+            <img class="dm-pm-art" data-dm-pm-art alt="Playlistmaxxing album art">
+            <div class="dm-pm-copy">
+                <div class="dm-pm-label">Listening to Playlistmaxxing</div>
+                <div class="dm-pm-title" data-dm-pm-title></div>
+                <div class="dm-pm-artist" data-dm-pm-artist></div>
+            </div>
+        </div>
+        <div class="dm-pm-progress"><div class="dm-pm-progress-bar" data-dm-pm-progress-bar></div></div>
+        <div class="dm-pm-meta"><span data-dm-pm-times>0:00 / 0:00</span><span>music.maxxtopia.com</span></div>
+        <div class="dm-pm-actions">
+            <button class="dm-pm-action" data-command="previous" type="button" aria-label="Previous track">Prev</button>
+            <button class="dm-pm-action" data-command="toggle" type="button" aria-label="Pause Playlistmaxxing">Pause</button>
+            <button class="dm-pm-action" data-command="next" type="button" aria-label="Next track">Next</button>
+        </div>
+        <div class="dm-pm-status" data-dm-pm-status aria-live="polite"></div>
+    `;
+    card.querySelectorAll<HTMLButtonElement>("[data-command]").forEach(button => {
+        button.addEventListener("click", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            void sendCommand(button.dataset.command as Command);
+        });
+    });
+    card.querySelector<HTMLImageElement>("[data-dm-pm-art]")?.addEventListener("error", event => {
+        const image = event.currentTarget as HTMLImageElement;
+        if (image.src !== LOGO_URL) image.src = LOGO_URL;
+    });
+
+    const insertionPoint = anchor && anchor.parentElement === parent ? anchor : parent.firstElementChild;
+    if (insertionPoint) parent.insertBefore(card, insertionPoint);
+    else parent.append(card);
+    return card;
+}
+
+function render(): void {
+    const track = currentTrack;
+    if (!track || Date.now() - lastSnapshotAt > STALE_AFTER_MS) {
+        card?.remove();
+        return;
+    }
+    const root = ensureCard();
+    if (!root) return;
+    const title = root.querySelector<HTMLElement>("[data-dm-pm-title]");
+    const artist = root.querySelector<HTMLElement>("[data-dm-pm-artist]");
+    const art = root.querySelector<HTMLImageElement>("[data-dm-pm-art]");
+    const toggle = root.querySelector<HTMLButtonElement>('[data-command="toggle"]');
+    if (title) title.textContent = track.title;
+    if (artist) artist.textContent = track.artist || track.album || "Playlistmaxxing";
+    if (art && art.src !== track.artUrl) art.src = track.artUrl;
+    if (toggle) {
+        toggle.textContent = track.isPlaying ? "Pause" : "Play";
+        toggle.setAttribute("aria-label", track.isPlaying ? "Pause Playlistmaxxing" : "Play Playlistmaxxing");
+    }
+    root.dataset.state = track.isPlaying ? "playing" : "paused";
+    setControlsDisabled(commandBusy);
+    updateProgress();
+}
+
+function scheduleRender(): void {
+    if (renderScheduled) return;
+    renderScheduled = true;
+    renderRaf = requestAnimationFrame(() => {
+        renderScheduled = false;
+        renderRaf = 0;
+        render();
+    });
+}
+
+function applySnapshot(value: any): void {
+    if (!value || value.t !== "nowplaying") return;
+    currentTrack = value.kind === "idle" ? null : normalizeTrack(value);
+    lastSnapshotAt = Date.now();
+    scheduleRender();
+}
+
+async function syncSnapshot(): Promise<void> {
+    try {
+        const response = await fetch(NOW_PLAYING_URL, { cache: "no-store" });
+        if (!response.ok) throw new Error(`snapshot ${response.status}`);
+        applySnapshot(await response.json());
+    } catch {
+        if (currentTrack && Date.now() - lastSnapshotAt > STALE_AFTER_MS) {
+            currentTrack = null;
+            scheduleRender();
+        }
+    }
+}
+
+async function getControlToken(force = false): Promise<string> {
+    if (!force && controlToken && controlTokenExpiresAt > Date.now() + 30_000) return controlToken;
+    const response = await fetch(CONTROL_SESSION_URL, { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error(`control session ${response.status}`);
+    const value = await response.json();
+    if (typeof value?.token !== "string" || !/^[a-f0-9]{48}$/.test(value.token))
+        throw new Error("invalid control session");
+    controlToken = value.token;
+    controlTokenExpiresAt = typeof value.expires_at === "number" ? value.expires_at : Date.now() + 60 * 60 * 1000;
+    return controlToken;
+}
+
+async function sendCommand(command: Command): Promise<void> {
+    if (!currentTrack || commandBusy) return;
+    commandBusy = true;
+    setControlsDisabled(true);
+    try {
+        let token = await getControlToken();
+        let response = await fetch(CONTROL_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Playlistmaxxing-Control-Token": token },
+            body: JSON.stringify({ command }),
+            cache: "no-store"
+        });
+        if (response.status === 401) {
+            token = await getControlToken(true);
+            response = await fetch(CONTROL_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Playlistmaxxing-Control-Token": token },
+                body: JSON.stringify({ command }),
+                cache: "no-store"
+            });
+        }
+        if (!response.ok) throw new Error(`control ${response.status}`);
+        const result = await response.json();
+        if (result?.delivered === 0) showStatus("Open Playlistmaxxing to control playback");
+    } catch {
+        showStatus("Playback controls unavailable");
+    } finally {
+        commandBusy = false;
+        render();
+    }
+}
+
+function connectEvents(): void {
+    eventSource?.close();
+    try {
+        eventSource = new EventSource(EVENTS_URL);
+        eventSource.onmessage = event => {
+            try {
+                applySnapshot(JSON.parse(event.data));
+            } catch {
+                /* Ignore malformed bridge events. */
+            }
+        };
+    } catch {
+        eventSource = null;
+    }
+}
+
+function startObserver(): void {
+    if (!document.body || observer) return;
+    observer = new MutationObserver(() => {
+        if (currentTrack && !card?.isConnected) scheduleRender();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+}
+
+function stopObserver(): void {
+    observer?.disconnect();
+    observer = null;
+    if (renderRaf) cancelAnimationFrame(renderRaf);
+    renderRaf = 0;
+    renderScheduled = false;
+}
+
+export default definePlugin({
+    name: "PlaylistmaxxingControls",
+    description:
+        "Adds a Spotify-like Playlistmaxxing player and fail-closed playback controls above the Discord account panel.",
+    authors: [{ name: "Diggy", id: 0n }],
+    enabledByDefault: true,
+
+    start() {
+        style = createAndAppendStyle("dm-playlistmaxxing-controls", managedStyleRootNode);
+        style.textContent = PLAYER_CSS;
+        startObserver();
+        connectEvents();
+        void syncSnapshot();
+        pollTimer = setInterval(() => void syncSnapshot(), POLL_INTERVAL_MS);
+        progressTimer = setInterval(updateProgress, 1_000);
+    },
+
+    stop() {
+        if (pollTimer) clearInterval(pollTimer);
+        if (progressTimer) clearInterval(progressTimer);
+        pollTimer = null;
+        progressTimer = null;
+        eventSource?.close();
+        eventSource = null;
+        stopObserver();
+        if (statusTimer) clearTimeout(statusTimer);
+        statusTimer = null;
+        controlToken = "";
+        controlTokenExpiresAt = 0;
+        currentTrack = null;
+        lastSnapshotAt = 0;
+        card?.remove();
+        card = null;
+        style?.remove();
+        style = null;
+    }
+});

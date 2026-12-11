@@ -40,16 +40,17 @@ export interface Settings {
     // Requires a full app restart.
     screenshareForceWgc?: boolean;
 
-    // When ON, screenshare audio captures only the selected Windows window's
-    // owning process tree (strict Fortnite/game-only mode). If the source PID
-    // cannot be proven, the share stays video-only rather than leaking the
-    // whole system mix. Requires a restart.
+    // When ON, screenshare audio tries to capture only the selected Windows
+    // window's owning process tree (strict Fortnite/game-only mode). If native
+    // capture is unavailable, the normal Chromium loopback remains as a
+    // compatibility fallback so the share still starts. Off by default.
+    // Requires a restart.
     screensharePerWindowAudio?: boolean;
 
     // When ON, run the microphone through an in-app RNNoise (WebAssembly)
     // noise-suppression filter before Discord receives it. Discord's own Krisp
     // is a native module that can't load in a Vesktop-based client, so this is
-    // the standalone-client replacement for background-noise removal. Off by
+    // the standalone-client replacement for background-noise removal. On by
     // default; takes effect the next time the mic is acquired (reconnect voice).
     micNoiseSuppression?: boolean;
 

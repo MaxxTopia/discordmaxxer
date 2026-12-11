@@ -93,7 +93,7 @@ const rendererPath = join(VDIST, "vencordDesktopRenderer.js");
 if (existsSync(rendererPath)) {
     const renderer = readFileSync(rendererPath, "utf8");
     // Critical custom plugins — if any of these is absent, the overlay is broken.
-    const REQUIRED_PLUGINS = ["TournamentMode", "DMVoiceKeybinds", "DMMicMonitor", "DMVoiceGuard", "DMHub", "DMTierFlair", "DMProfileCosmetics", "DMDisplayNameStyle", "DMEmoji", "DMTranslate", "DMImageContext"];
+    const REQUIRED_PLUGINS = ["TournamentMode", "DMVoiceKeybinds", "DMMicMonitor", "DMVoiceGuard", "DMHub", "DMTierFlair", "DMProfileCosmetics", "DMDisplayNameStyle", "DMEmoji", "DMTranslate", "DMImageContext", "PlaylistmaxxingPresence", "PlaylistmaxxingControls"];
     for (const name of REQUIRED_PLUGINS) {
         if (renderer.includes(name)) ok(`plugin "${name}" compiled into renderer`);
         else fail(`plugin "${name}" NOT found in renderer bundle — overlay failed to include custom plugins`);
@@ -104,6 +104,20 @@ if (existsSync(rendererPath)) {
 // deliberately source-level assertions: the renderer bundle can still be a
 // valid JavaScript file after an overlay silently reclaims a native menu or
 // hides a folder child. Fail the release before that behavior reaches users.
+const dmCursorSourcePath = join(ROOT, "plugins", "DMCursor", "index.tsx");
+if (!existsSync(dmCursorSourcePath)) {
+    fail("DMCursor source is missing — cursor motion regression could not be verified");
+} else {
+    const dmCursorSource = readFileSync(dmCursorSourcePath, "utf8");
+    if (dmCursorSource.includes(":root:not(:focus-within) .anime-cursor * {")) {
+        fail("DMCursor still pauses effects from the broad :root:not(:focus-within) selector");
+    } else if (!dmCursorSource.includes("html.dm-cursor-unfocused .anime-cursor *")) {
+        fail("DMCursor lost its explicit unfocused-window pause boundary");
+    } else {
+        ok("DMCursor pauses only for explicit idle or unfocused-window states");
+    }
+}
+
 // Keep the source contract check on the same Vencord checkout used by the
 // overlay builder. CI uses the repository-local clone; local release checks
 // may intentionally point at a fresh pinned checkout when the cached source
@@ -183,13 +197,16 @@ if (!existsSync(overlaySourceRoot)) {
     const composerMarkers = [
         "const shouldAddComposerMenus = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;",
         "function isComposerTarget(event: Event)",
+        "function isSelectedTextTarget(event: Event)",
+        "window.getSelection?.()",
+        "isComposerTarget(event) || isSelectedTextTarget(event)",
         "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;",
         "window.addEventListener(\"contextmenu\", router)",
         "predicate: shouldAddComposerMenus,"
     ];
     const missingComposerMarkers = composerMarkers.filter(marker => !webContextMenusSource.includes(marker));
     if (missingComposerMarkers.length === 0) {
-        ok("message composer uses a narrow native context-menu bridge while other menus stay fail-open");
+        ok("composer and selected text use the native context-menu bridge while other menus stay fail-open");
     } else {
         fail(`native composer context-menu bridge is incomplete: missing ${missingComposerMarkers.join(", ")}`);
     }

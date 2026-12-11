@@ -1956,6 +1956,35 @@ const PATCHES = [
     {
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
+        marker: "Discordmaxxer: preserve selected-text native context menus.",
+        alreadyAppliedWhen: content => content.includes("function isSelectedTextTarget(event: Event)"),
+        find:
+            "function isComposerTarget(event: Event) {\n" +
+            "    const target = event.target as any;\n" +
+            "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
+            "}\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;",
+        replace:
+            "function isComposerTarget(event: Event) {\n" +
+            "    const target = event.target as any;\n" +
+            "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
+            "}\n" +
+            "// A selected message must use Chromium/Electron's native text menu so\n" +
+            "// Copy is available. Keep ordinary message/image menus on Discord's\n" +
+            "// normal route, where their existing actions remain intact.\n" +
+            "function isSelectedTextTarget(event: Event) {\n" +
+            "    const selection = window.getSelection?.();\n" +
+            "    if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !selection.toString().trim()) return false;\n" +
+            "    const target = event.target as any;\n" +
+            "    const commonAncestor = selection.getRangeAt(0).commonAncestorContainer as any;\n" +
+            "    const ancestor = commonAncestor?.nodeType === 1 ? commonAncestor : commonAncestor?.parentElement;\n" +
+            "    return !!target && !!ancestor && (target === ancestor || Boolean(target.contains?.(ancestor)) || Boolean(ancestor.contains?.(target)));\n" +
+            "}\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
         marker: "Discordmaxxer: converge image/composer route definitions.",
         alreadyAppliedWhen: content => content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"),
         find: "const shouldAddImageMenus = () => true;",
@@ -2253,6 +2282,18 @@ const PATCHES = [
             "        }\n" +
             "        this.changedListeners = false;\n" +
             "    },"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: route selected text through native context menus.",
+        alreadyAppliedWhen: content => content.includes("isComposerTarget(event) || isSelectedTextTarget(event)"),
+        find:
+            "                    if (isComposerTarget(event)) native(event);\n" +
+            "                    else web(event);",
+        replace:
+            "                    if (isComposerTarget(event) || isSelectedTextTarget(event)) native(event);\n" +
+            "                    else web(event);"
     },
     {
         file: "src/plugins/webContextMenus.web/index.ts",

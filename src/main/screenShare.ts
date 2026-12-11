@@ -9,7 +9,6 @@ import type { StreamPick } from "renderer/components/ScreenSharePicker";
 import { IpcCommands, IpcEvents } from "shared/IpcEvents";
 
 import { sendRendererCommand } from "./ipcCommands";
-import { Settings } from "./settings";
 import { handle } from "./utils/ipcWrappers";
 
 const isWayland =
@@ -79,15 +78,13 @@ export function registerScreenShareHandler() {
         const streams: Streams = {
             video: source
         };
-        const isWindowChoice = typeof choice.id === "string" && choice.id.startsWith("window:");
-        // Strict selected-window audio owns the track for application shares.
-        // Enabled by default so callers never hear themselves echoed back. Do
-        // not hand Chromium a system-loopback track first: the renderer
-        // isolates the window's audio process tree directly via winaudio.
-        const strictWindowAudio =
-            process.platform === "win32" && isWindowChoice && Settings.store.screensharePerWindowAudio !== false;
-        const swapTakesOver = strictWindowAudio;
-        if (choice.audio && process.platform === "win32" && !swapTakesOver) {
+        // Always give Chromium its normal loopback track when audio was
+        // requested. The renderer may replace it with a cleaner per-process
+        // capture once that capture is live, but withholding the stock track
+        // makes a native-module hiccup turn a valid share into a partial or
+        // viewer-timeout stream. Reliability wins; isolation remains a
+        // best-effort enhancement.
+        if (choice.audio && process.platform === "win32") {
             streams.audio = "loopback";
         }
 

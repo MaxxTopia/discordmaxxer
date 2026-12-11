@@ -197,17 +197,13 @@ handle(IpcEvents.FLASH_FRAME, (_, flag: boolean) => {
     mainWin.flashFrame(flag);
 });
 
-function escapeHtmlAttr(s: string) {
-    return s
-        .replaceAll("&", "&amp;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;");
-}
-
-handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer | Uint8Array, src: string) => {
-    const bytes = buf instanceof ArrayBuffer ? new Uint8Array(buf) : buf;
+handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer | Uint8Array) => {
+    const bytes =
+        buf instanceof ArrayBuffer
+            ? new Uint8Array(buf)
+            : ArrayBuffer.isView(buf)
+              ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+              : buf;
     if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
         throw new Error("Clipboard image data was empty");
     }
@@ -217,11 +213,11 @@ handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer | Uint8Array, src: s
         throw new Error("Clipboard image data could not be decoded");
     }
 
-    clipboard.write({
-        html: `<img src="${escapeHtmlAttr(src)}">`,
-        image,
-        text: src
-    });
+    // Copy Image must be an image-only OS clipboard entry. Including the CDN
+    // URL as text/HTML makes paste targets such as ChatGPT and Discord prefer
+    // the text flavor and appear to copy nothing. "Copy Image Link" remains
+    // the separate action for URL copying.
+    clipboard.writeImage(image);
 
     if (clipboard.readImage().isEmpty()) {
         throw new Error("The operating system rejected the clipboard image");

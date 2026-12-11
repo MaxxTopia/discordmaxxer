@@ -5,7 +5,7 @@
  */
 
 import { Logger } from "@vencord/types/utils";
-import { currentSettings, currentSourceId } from "renderer/components/ScreenSharePicker";
+import { clearScreenShareSelection, currentSettings, currentSourceId } from "renderer/components/ScreenSharePicker";
 import { Settings, State } from "renderer/settings";
 import { isLinux } from "renderer/utils";
 import { Toasts } from "renderer/vencordCompat";
@@ -17,7 +17,6 @@ import {
 
 import { registerScreenShareVideoTracks } from "./screenShareTrackRegistry";
 import { showDiscordmaxxerStatusToast } from "./statusToast";
-import { applyScreenShareVideoQuality } from "./videoQuality";
 
 const logger = new Logger("VesktopStreamFixes");
 
@@ -108,8 +107,9 @@ if (isLinux) {
 // for a native winaudio process-loopback capture in INCLUDE mode. That means
 // the selected game's process tree is the only captured program; Discord's
 // call audio is not part of the stream. If the source cannot be resolved or
-// the native capture cannot become ready, remove the audio track and keep the
-// share video-only rather than leaking the system mix.
+// the native capture cannot become ready, keep Chromium's working loopback
+// track so the share still starts; isolation is best-effort rather than a
+// reason to produce a broken or silent stream.
 //
 // COMPATIBILITY PATH: when strict selected-window audio is off, retain the
 // existing EXCLUDE-SELF capture. It removes Discordmaxxer's process tree from
@@ -124,9 +124,10 @@ if (isLinux) {
 // the screenshare's audio when Discord picks the stream up.
 //
 // STRICT FALLBACK: if strict winaudio is unavailable (load failed / source
-// cannot resolve / non-float format / any error), we remove the original
-// loopback track. Video continues, but no untrusted system audio is sent.
-// Compatibility mode retains its old loopback fallback for availability.
+// cannot resolve / non-float format / any error), retain the original loopback
+// track. This is the same availability-first fallback used by compatibility
+// mode; the user gets a working share and a diagnostic toast instead of an
+// audio-less or partially-created stream.
 //
 // Diagnostic breadcrumbs land in window.__dmEcho without spamming the console.
 const ECHO_LOG: any[] = [];
@@ -137,7 +138,7 @@ const ECHO_LOG: any[] = [];
 // actually engaged without re-deriving it.
 //   "strict-winaudio"   → selected process capture injected (Fortnite-only)
 //   "winaudio"          → clean exclude-self capture injected (no self-echo)
-//   "strict-failed"     → strict isolation failed; audio was removed
+//   "strict-failed"     → strict isolation failed; loopback was kept
 //   "loopback-fallback" → compatibility capture failed; kept system loopback (may echo)
 //   "video-only"        → audio not requested
 //   "none"              → no share since launch
@@ -162,50 +163,43 @@ function toast(message: string, type: string) {
     showDiscordmaxxerStatusToast(message, type);
 }
 
-// Cap the captured screenshare video to the user's chosen quality and hint the
-// encoder toward motion. Windows capture can initially expose the source's
-// native dimensions while Discord is still negotiating its sender. Applying a
-// target before ingestion, then retrying after submit(), keeps application
-// windows and whole-screen captures on the same bounded path. Preserve the
-// source aspect ratio and allow Chromium to crop-and-scale; forcing a fixed
-// 16:9 box or resizeMode "none" is a poor fit for arbitrary application
-// windows. The cap helps whether the eventual encoder is software or hardware.
-async function applyVideoQualityConstraints(stream: MediaStream) {
-    const track = stream.getVideoTracks()[0];
-    if (!track) return;
-
-    try {
-        const settings = await applyScreenShareVideoQuality(track, currentSettings?.contentHint);
-        debug("applied video quality constraints", settings ?? track.getSettings?.());
-    } catch (e) {
-        debug("failed to apply video constraints", String(e));
-    }
-}
-
 if (isWindows) {
-    debug("screenShareFixes patch loaded — getDisplayMedia wrapper installed (strict selected-window audio available)");
+    debug("screenShareFixes patch loaded — getDisplayMedia wrapper installed (safe sender negotiation)");
 
     const original = navigator.mediaDevices.getDisplayMedia;
 
     navigator.mediaDevices.getDisplayMedia = async function (opts) {
-        const stream = await original.call(this, opts);
+        let stream: MediaStream;
+        try {
+            stream = await original.call(this, opts);
+        } catch (error) {
+            // Do not let a cancelled/failed picker leave its selection behind
+            // for the next media request. A stale audio/source pair can make a
+            // later video-only capture take the wrong branch.
+            clearScreenShareSelection();
+            throw error;
+        }
+
+        // The picker selection is only valid for this one getDisplayMedia
+        // request. Snapshot it before clearing the shared hand-off state so a
+        // later request cannot inherit the previous share's audio policy.
+        const selectedSettings = currentSettings;
+        const selectedSourceId = currentSourceId;
+        clearScreenShareSelection();
         registerScreenShareVideoTracks(stream);
 
         // Treat the actual media request as an additional safety boundary. The
         // picker state normally mirrors opts.audio, but a stale picker value
         // must never make this wrapper add an audio track after the caller
         // explicitly requested video-only capture.
-        const audioRequested = currentSettings?.audio === true && opts?.audio !== false;
+        const audioRequested = selectedSettings?.audio === true && opts?.audio !== false;
         debug("getDisplayMedia called", { audioRequested });
 
-        // Cap resolution/framerate before Discord ingests the stream. The
-        // sender-side retry in ScreenSharePicker handles the later negotiation
-        // step that is especially easy to miss for application captures.
-        try {
-            await applyVideoQualityConstraints(stream);
-        } catch (e) {
-            debug("video quality constraint pass failed", String(e));
-        }
+        // Do not apply custom video constraints before Discord has attached
+        // the capture to its sender. That reconfiguration races WebRTC's
+        // initial negotiation and can leave the broadcaster showing LIVE while
+        // a viewer receives no frames (Discord Error 2012). The picker applies
+        // the selected quality after submit(), when the sender exists.
 
         // Video-only share, or audio not requested → nothing to de-echo.
         if (!audioRequested) {
@@ -216,18 +210,18 @@ if (isWindows) {
         const loopbackTracks = stream.getAudioTracks();
         debug(`original (loopback) audio track count: ${loopbackTracks.length}`);
 
-        // Strict mode is deliberately fail-closed for application windows. The main-process source
-        // handler withholds Chromium's system loopback, and this branch adds
-        // only the selected window's process capture after it is ready.
-        const isWindowSource = typeof currentSourceId === "string" && currentSourceId.startsWith("window:");
-        const isolateWindowAudio = isWindowSource && Settings.store.screensharePerWindowAudio !== false;
+        // Strict mode is best-effort for application windows. The main-process
+        // handler always provides Chromium's loopback track first; this branch
+        // replaces it only after the selected process capture is fully ready.
+        const isWindowSource = typeof selectedSourceId === "string" && selectedSourceId.startsWith("window:");
+        const isolateWindowAudio = isWindowSource && Settings.store.screensharePerWindowAudio === true;
 
         if (isolateWindowAudio) {
             let strictSession: Awaited<ReturnType<typeof startWinAudioProcessSession>> | null = null;
             try {
-                if (!currentSourceId) throw new Error("no selected Windows share source");
+                if (!selectedSourceId) throw new Error("no selected Windows share source");
 
-                const targetPid = await resolveWinAudioSourceProcessId(currentSourceId);
+                const targetPid = await resolveWinAudioSourceProcessId(selectedSourceId);
                 strictSession = await startWinAudioProcessSession(targetPid, "include");
 
                 if (!strictSession.format.isFloat) {
@@ -262,15 +256,11 @@ if (isWindows) {
                 return stream;
             } catch (e) {
                 await strictSession?.stop().catch(() => {});
-                loopbackTracks.forEach(t => {
-                    stream.removeTrack(t);
-                    t.stop();
-                });
                 lastEchoInjection = "strict-failed";
-                debug("STRICT AUDIO FAILED — continuing video-only to prevent Discord/system audio leak", String(e));
+                debug("STRICT AUDIO FAILED — keeping system loopback so the share remains usable", String(e));
                 toast(
-                    "Stream audio disabled: Discordmaxxer could not isolate the selected window.",
-                    Toasts.Type.FAILURE
+                    "Stream audio isolation was unavailable; keeping normal Discord share audio.",
+                    Toasts.Type.MESSAGE
                 );
                 return stream;
             }

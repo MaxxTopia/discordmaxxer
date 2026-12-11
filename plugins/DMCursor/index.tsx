@@ -123,6 +123,95 @@ const CURSOR_SVGS: Record<CursorSkin, string> = {
     </svg>`
 };
 
+/*
+ * The browser-rendered cursor is beautiful, but it is still tied to Discord's
+ * renderer thread. If Discord spends a frame doing layout or React work, a
+ * DOM cursor can visibly stop with it. The native OS cursor uses the complete
+ * static artwork for the selected skin, so it remains recognizable if the
+ * animated layer is temporarily hidden while the renderer is busy. SVG class
+ * names are intentionally harmless here: the native data URI is self-contained
+ * and does not depend on Discord's stylesheet.
+ */
+const CURSOR_NATIVE_BASE_SVGS: Record<CursorSkin, string> = {
+    sharingan: CURSOR_SVGS.sharingan,
+    rinnegan: CURSOR_SVGS.rinnegan,
+    rasengan: CURSOR_SVGS.rasengan,
+    chidori: CURSOR_SVGS.chidori,
+    stiiizy: CURSOR_SVGS.stiiizy,
+    dragonsword: CURSOR_SVGS.dragonsword
+};
+
+const CURSOR_EFFECT_SVGS: Record<CursorSkin, string> = {
+    sharingan: `<svg width="40" height="40" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="16" fill="none" stroke="#cc0000" stroke-width="2.5" class="sharingan-outer-ring"/>
+        <circle cx="20" cy="20" r="15" fill="#8B0000" opacity="0.85" class="sharingan-pupil-bg"/>
+        <g class="sharingan-tomoe">
+            <circle cx="20" cy="9" r="2.5" fill="#000"/>
+            <path d="M20 9 Q24 12 20 14" fill="#000" opacity="0.85"/>
+            <circle cx="29.5" cy="25.5" r="2.5" fill="#000"/>
+            <path d="M29.5 25.5 Q25 27 24 23" fill="#000" opacity="0.85"/>
+            <circle cx="10.5" cy="25.5" r="2.5" fill="#000"/>
+            <path d="M10.5 25.5 Q15 27 16 23" fill="#000" opacity="0.85"/>
+        </g>
+    </svg>`,
+    rinnegan: `<svg width="42" height="42" viewBox="0 0 42 42">
+        <circle cx="21" cy="21" r="15" fill="none" stroke="#9b4dca" stroke-width="1.3" class="rinnegan-ring rinnegan-ring-1"/>
+        <circle cx="21" cy="21" r="12" fill="none" stroke="#9b4dca" stroke-width="1.3" class="rinnegan-ring rinnegan-ring-2"/>
+        <circle cx="21" cy="21" r="9" fill="none" stroke="#9b4dca" stroke-width="1.3" class="rinnegan-ring rinnegan-ring-3"/>
+        <circle cx="21" cy="21" r="6" fill="none" stroke="#9b4dca" stroke-width="1.3" class="rinnegan-ring rinnegan-ring-4"/>
+        <g class="rinnegan-dots">
+            <circle cx="21" cy="6" r="1.8" fill="#000" class="rinnegan-dot"/>
+            <circle cx="33" cy="15" r="1.8" fill="#000" class="rinnegan-dot"/>
+            <circle cx="33" cy="27" r="1.8" fill="#000" class="rinnegan-dot"/>
+            <circle cx="21" cy="36" r="1.8" fill="#000" class="rinnegan-dot"/>
+            <circle cx="9" cy="27" r="1.8" fill="#000" class="rinnegan-dot"/>
+            <circle cx="9" cy="15" r="1.8" fill="#000" class="rinnegan-dot"/>
+        </g>
+    </svg>`,
+    rasengan: `<svg width="40" height="40" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="6" fill="rgba(140,200,255,0.95)" class="rasengan-core-svg"/>
+        <g class="rasengan-spin-1">
+            <circle cx="20" cy="20" r="10" fill="none" stroke="rgba(120,185,255,0.7)" stroke-width="1.5" stroke-dasharray="14 6" class="rasengan-ring-1"/>
+        </g>
+        <g class="rasengan-spin-2">
+            <circle cx="20" cy="20" r="14" fill="none" stroke="rgba(90,160,255,0.6)" stroke-width="1.3" stroke-dasharray="8 4 16 4" class="rasengan-ring-2"/>
+        </g>
+        <g class="rasengan-spin-3">
+            <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(60,130,255,0.45)" stroke-width="1" stroke-dasharray="16 8" class="rasengan-ring-3"/>
+        </g>
+    </svg>`,
+    chidori: `<svg width="44" height="44" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="8" fill="rgba(100,180,255,0.3)" class="chidori-glow"/>
+        <circle cx="22" cy="22" r="4.5" fill="rgba(220,245,255,0.95)" class="chidori-core"/>
+        <path d="M22 14 L24 8 L20 12 L22 4" fill="none" stroke="#4fc3f7" stroke-width="1.6" class="chidori-bolt chidori-bolt-1"/>
+        <path d="M30 22 L36 20 L32 24 L40 22" fill="none" stroke="#4fc3f7" stroke-width="1.6" class="chidori-bolt chidori-bolt-2"/>
+        <path d="M22 30 L20 36 L24 32 L22 40" fill="none" stroke="#4fc3f7" stroke-width="1.6" class="chidori-bolt chidori-bolt-3"/>
+        <path d="M14 22 L8 24 L12 20 L4 22" fill="none" stroke="#4fc3f7" stroke-width="1.6" class="chidori-bolt chidori-bolt-4"/>
+        <path d="M28 14 L34 8" fill="none" stroke="#81d4fa" stroke-width="1.3" class="chidori-bolt chidori-bolt-5"/>
+        <path d="M14 28 L8 34" fill="none" stroke="#81d4fa" stroke-width="1.3" class="chidori-bolt chidori-bolt-6"/>
+    </svg>`,
+    stiiizy: `<svg width="14" height="44" viewBox="0 0 14 44">
+        <circle cx="7" cy="37" r="1.5" fill="#4ade80" class="stiiizy-led"/>
+    </svg>`,
+    dragonsword: ""
+};
+
+function nativeCursorDataUri(skin: CursorSkin): string {
+    const source = CURSOR_NATIVE_BASE_SVGS[skin];
+    const match = source.match(/^<svg\b([^>]*)>([\s\S]*)<\/svg>\s*$/);
+    if (!match) return `data:image/svg+xml,${encodeURIComponent(source)}`;
+
+    const attributes = match[1];
+    const body = match[2];
+    const width = Number(attributes.match(/\bwidth="([\d.]+)/)?.[1] ?? 44);
+    const height = Number(attributes.match(/\bheight="([\d.]+)/)?.[1] ?? 44);
+    const viewBox = attributes.match(/\bviewBox="([^"]+)"/)?.[1] ?? `0 0 ${width} ${height}`;
+    const x = (44 - width) / 2;
+    const y = (44 - height) / 2;
+    const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${viewBox}">${body}</svg></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(wrapped)}`;
+}
+
 const CURSOR_CSS = `
     html.anime-cursor-active,
     html.anime-cursor-active body,
@@ -143,6 +232,15 @@ const CURSOR_CSS = `
     html.anime-cursor-active [class*="link" i] {
         cursor: none !important;
     }
+    /*
+     * The native cursor is the movement baseline. It is painted by the OS /
+     * compositor and therefore remains responsive if Discord's renderer is
+     * busy; the animated DOM layer still supplies the skin effects.
+     */
+    html.anime-cursor-active.anime-cursor-native,
+    html.anime-cursor-active.anime-cursor-native * {
+        cursor: var(--dm-native-cursor, default) !important;
+    }
     .anime-cursor {
         position: fixed;
         top: 0;
@@ -159,10 +257,22 @@ const CURSOR_CSS = `
         contain: strict;
         backface-visibility: hidden;
     }
-    .anime-cursor svg {
+    /*
+     * Keep the moving anchor free of filters. The artwork can retain its
+     * glow in a child layer while the pointer only updates this compositor
+     * transform, avoiding a filtered SVG repaint on every hardware poll.
+     */
+    .anime-cursor-visual {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         pointer-events: none !important;
-        will-change: transform;
-        transform: translateZ(0);
+        contain: paint;
+    }
+    .anime-cursor-visual svg {
+        pointer-events: none !important;
         backface-visibility: hidden;
     }
     .dm-cursor-smoke-container {
@@ -180,14 +290,22 @@ const CURSOR_CSS = `
     .anime-cursor * {
         pointer-events: none !important;
     }
+    /*
+     * Do not use :root:not(:focus-within) here. Discord normally leaves BODY
+     * as the active element even while the app window is focused, so that
+     * selector pauses the effects during ordinary pointer movement. The
+     * plugin's explicit idle/blur state is the reliable pause boundary.
+     */
     .anime-cursor--idle *,
     .anime-cursor--idle svg *,
-    html.dm-cursor-unfocused .anime-cursor *,
-    :root:not(:focus-within) .anime-cursor * {
+    html.dm-cursor-unfocused .anime-cursor * {
         animation-play-state: paused !important;
     }
+    .anime-cursor--renderer-stalled .anime-cursor-visual {
+        visibility: hidden !important;
+    }
 
-    .anime-cursor--sharingan { filter: drop-shadow(0 0 6px rgba(220, 0, 0, 0.75)); }
+    .anime-cursor--sharingan .anime-cursor-visual { filter: drop-shadow(0 0 6px rgba(220, 0, 0, 0.75)); }
     .sharingan-pupil-bg { animation: dmCursorPulseRed 2s ease-in-out infinite alternate; }
     .sharingan-outer-ring { animation: dmCursorPulseRing 2s ease-in-out infinite alternate; }
     .sharingan-tomoe {
@@ -196,7 +314,7 @@ const CURSOR_CSS = `
         animation: dmCursorSpin 6s linear infinite;
     }
 
-    .anime-cursor--rinnegan { filter: drop-shadow(0 0 6px rgba(155, 77, 202, 0.75)); }
+    .anime-cursor--rinnegan .anime-cursor-visual { filter: drop-shadow(0 0 6px rgba(155, 77, 202, 0.75)); }
     .rinnegan-ring-1 { animation: dmCursorRinneganRing 2s ease-in-out infinite; }
     .rinnegan-ring-2 { animation: dmCursorRinneganRing 2s ease-in-out infinite 0.35s; }
     .rinnegan-ring-3 { animation: dmCursorRinneganRing 2s ease-in-out infinite 0.7s; }
@@ -208,7 +326,7 @@ const CURSOR_CSS = `
     }
     .rinnegan-dot { animation: dmCursorRinneganDot 1.8s ease-in-out infinite alternate; }
 
-    .anime-cursor--rasengan { filter: drop-shadow(0 0 8px rgba(100, 160, 255, 0.8)); }
+    .anime-cursor--rasengan .anime-cursor-visual { filter: drop-shadow(0 0 8px rgba(100, 160, 255, 0.8)); }
     .rasengan-core-svg { animation: dmCursorPulseBlue 1s ease-in-out infinite alternate; }
     .rasengan-spin-1 {
         transform-box: view-box;
@@ -226,7 +344,7 @@ const CURSOR_CSS = `
         animation: dmCursorSpin 2s linear infinite;
     }
 
-    .anime-cursor--chidori { filter: drop-shadow(0 0 6px rgba(79, 195, 247, 0.8)); }
+    .anime-cursor--chidori .anime-cursor-visual { filter: drop-shadow(0 0 6px rgba(79, 195, 247, 0.8)); }
     .chidori-core { transform-origin: 22px 22px; animation: dmCursorChidoriCore 0.4s ease-in-out infinite alternate; }
     .chidori-glow { transform-origin: 22px 22px; animation: dmCursorChidoriGlow 0.3s ease-in-out infinite alternate; }
     .chidori-bolt-1 { animation: dmCursorLightning 0.28s steps(2) infinite; }
@@ -236,10 +354,10 @@ const CURSOR_CSS = `
     .chidori-bolt-5 { animation: dmCursorLightning 0.24s steps(2) infinite 0.04s; }
     .chidori-bolt-6 { animation: dmCursorLightning 0.34s steps(2) infinite 0.20s; }
 
-    .anime-cursor--stiiizy { filter: drop-shadow(0 0 4px rgba(74, 222, 128, 0.45)); }
+    .anime-cursor--stiiizy .anime-cursor-visual { filter: drop-shadow(0 0 4px rgba(74, 222, 128, 0.45)); }
     .stiiizy-led { animation: dmCursorStiiizyLed 1.8s ease-in-out infinite; }
 
-    .anime-cursor--dragonsword { filter: drop-shadow(0 0 4px rgba(200, 150, 50, 0.55)); }
+    .anime-cursor--dragonsword .anime-cursor-visual { filter: drop-shadow(0 0 4px rgba(200, 150, 50, 0.55)); }
 
     .stiiizy-smoke {
         position: fixed;
@@ -260,12 +378,18 @@ const CURSOR_CSS = `
     @keyframes dmCursorPulseBlue { 0% { fill: rgba(100,160,255,0.7); opacity: 0.8; } 100% { fill: rgba(180,225,255,1); opacity: 1; } }
     @keyframes dmCursorRinneganRing { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; stroke-width: 1.5; } }
     @keyframes dmCursorRinneganDot { 0% { fill: #000; opacity: 0.7; } 100% { fill: #9b4dca; opacity: 1; } }
+    /*
+     * Keep the Chidori flash, but animate opacity only. Changing SVG stroke
+     * color invalidates the painted vector on every animation frame; opacity
+     * can stay on the compositor layer and leaves pointer movement more
+     * responsive under Discord's busy renderer.
+     */
     @keyframes dmCursorLightning {
-        0%, 100% { opacity: 1; stroke: #4fc3f7; }
+        0%, 100% { opacity: 1; }
         20% { opacity: 0.15; }
-        40% { opacity: 1; stroke: #ffffff; }
+        40% { opacity: 1; }
         60% { opacity: 0.3; }
-        80% { opacity: 0.95; stroke: #81d4fa; }
+        80% { opacity: 0.95; }
     }
     @keyframes dmCursorChidoriCore { 0% { transform: scale(0.9); opacity: 0.85; } 100% { transform: scale(1.15); opacity: 1; } }
     @keyframes dmCursorChidoriGlow { 0% { opacity: 0.2; } 100% { opacity: 0.5; } }
@@ -284,6 +408,7 @@ let smokeContainer: HTMLDivElement | null = null;
 let style: HTMLStyleElement;
 let mousemoveHandler: ((e: MouseEvent) => void) | null = null;
 let mouseRafId: number | null = null;
+let rendererStallRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
 let fullscreenHandler: (() => void) | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let blurHandler: (() => void) | null = null;
@@ -298,12 +423,41 @@ let lastSmokeTime = 0;
 let lastSmokeX = -100;
 let lastSmokeY = -100;
 
+function paintCursorPosition() {
+    if (!cursorEl) return;
+    cursorEl.style.transform = `translate3d(${lastX - 22}px, ${lastY - 22}px, 0)`;
+}
+
 function scheduleCursorPaint() {
+    // Coalesce high-polling mouse input into one compositor update per frame.
+    // Writing the transform from every mousemove can make the renderer spend
+    // more time servicing input than painting the Discord surface.
     if (mouseRafId !== null) return;
+    const queuedAt = performance.now();
     mouseRafId = requestAnimationFrame(() => {
         mouseRafId = null;
         if (!cursorEl) return;
-        cursorEl.style.transform = `translate3d(${lastX - 22}px, ${lastY - 22}px, 0)`;
+        const frameDelay = performance.now() - queuedAt;
+        paintCursorPosition();
+        if (document.documentElement.classList.contains("anime-cursor-native")) {
+            if (frameDelay > 72) {
+                // The native cursor keeps moving even when this renderer frame
+                // was late. Do not leave a stale animated layer over it.
+                cursorEl.classList.add("anime-cursor--renderer-stalled");
+                if (rendererStallRecoveryTimer) clearTimeout(rendererStallRecoveryTimer);
+                rendererStallRecoveryTimer = setTimeout(() => {
+                    rendererStallRecoveryTimer = null;
+                    cursorEl?.classList.remove("anime-cursor--renderer-stalled");
+                }, 160);
+            } else {
+                cursorEl.classList.remove("anime-cursor--renderer-stalled");
+                if (rendererStallRecoveryTimer) {
+                    clearTimeout(rendererStallRecoveryTimer);
+                    rendererStallRecoveryTimer = null;
+                }
+            }
+        }
+        if (activeSkin === "stiiizy") emitSmokeIfNeeded(lastX, lastY);
     });
 }
 
@@ -357,13 +511,22 @@ const settings = definePluginSettings({
             { label: lockedLabel("Stiiizy — smoke trail (most chaotic)", Tier.MAXXER), value: "stiiizy" }
         ],
         onChange: (value: string) => applySkin(value as CursorSkin | "off")
+    },
+    nativeMovementAssist: {
+        type: OptionType.BOOLEAN,
+        description:
+            "Use the native compositor cursor as a movement baseline while the animated skin remains visible. Recommended for smoother motion during busy Discord frames.",
+        default: true,
+        onChange: () => applySkin(settings.store.skin as CursorSkin | "off")
     }
 });
 
 function deactivate() {
     document.documentElement.classList.remove("anime-cursor-active");
+    document.documentElement.classList.remove("anime-cursor-native");
     document.documentElement.classList.remove("dm-cursor-unfocused");
     document.documentElement.style.removeProperty("cursor");
+    document.documentElement.style.removeProperty("--dm-native-cursor");
     document.body?.style.removeProperty("cursor");
 }
 
@@ -409,10 +572,21 @@ function applySkin(skin: CursorSkin | "off") {
 
     activeSkin = skin;
     document.documentElement.classList.add("anime-cursor-active");
-    // Belt-and-suspenders: set inline cursor:none with !important on root
-    // and body. Beats any Discord rule that matches with higher specificity.
-    document.documentElement.style.setProperty("cursor", "none", "important");
-    document.body.style.setProperty("cursor", "none", "important");
+    const useNativeMovementAssist = settings.store.nativeMovementAssist !== false;
+    const nativeCursorValue = `url("${nativeCursorDataUri(skin)}") 22 22, auto`;
+    if (useNativeMovementAssist) {
+        document.documentElement.classList.add("anime-cursor-native");
+        document.documentElement.style.setProperty("--dm-native-cursor", nativeCursorValue);
+        document.documentElement.style.setProperty("cursor", nativeCursorValue, "important");
+        document.body.style.setProperty("cursor", nativeCursorValue, "important");
+    } else {
+        document.documentElement.classList.remove("anime-cursor-native");
+        document.documentElement.style.removeProperty("--dm-native-cursor");
+        // Belt-and-suspenders: set inline cursor:none with !important on root
+        // and body when the legacy DOM-only path is selected.
+        document.documentElement.style.setProperty("cursor", "none", "important");
+        document.body.style.setProperty("cursor", "none", "important");
+    }
 
     if (skin === "stiiizy") {
         smokeContainer = document.createElement("div");
@@ -431,7 +605,8 @@ function applySkin(skin: CursorSkin | "off") {
     if (lastX >= 0 && lastY >= 0) {
         cursorEl.style.transform = `translate3d(${lastX - 22}px, ${lastY - 22}px, 0)`;
     }
-    cursorEl.innerHTML = CURSOR_SVGS[skin];
+    const cursorVisual = useNativeMovementAssist ? CURSOR_EFFECT_SVGS[skin] : CURSOR_SVGS[skin];
+    cursorEl.innerHTML = cursorVisual ? `<div class="anime-cursor-visual">${cursorVisual}</div>` : "";
     document.body.appendChild(cursorEl);
 
     let isCurrentlyIdle = false;
@@ -507,15 +682,15 @@ function applySkin(skin: CursorSkin | "off") {
     kickActivity(performance.now());
 
     mousemoveHandler = (e: MouseEvent) => {
+        // Keep the proven mousemove path, but let requestAnimationFrame
+        // coalesce the visual update instead of touching DOM styles for every
+        // hardware event.
         lastX = e.clientX;
         lastY = e.clientY;
         showCursorForPointer();
         const now = performance.now();
         kickActivity(now);
         scheduleCursorPaint();
-        if (activeSkin === "stiiizy") {
-            emitSmokeIfNeeded(lastX, lastY);
-        }
     };
     window.addEventListener("mousemove", mousemoveHandler, { passive: true });
 
@@ -526,7 +701,7 @@ function applySkin(skin: CursorSkin | "off") {
         const target = document.fullscreenElement ?? document.body;
         if (cursorEl.parentElement !== target) target.appendChild(cursorEl);
         if (smokeContainer && smokeContainer.parentElement !== target) target.appendChild(smokeContainer);
-        cursorEl.style.transform = `translate3d(${lastX - 22}px, ${lastY - 22}px, 0)`;
+        paintCursorPosition();
     };
     document.addEventListener("fullscreenchange", fullscreenHandler);
 }
@@ -561,6 +736,10 @@ function teardownTracking() {
     if (mouseRafId !== null) {
         cancelAnimationFrame(mouseRafId);
         mouseRafId = null;
+    }
+    if (rendererStallRecoveryTimer) {
+        clearTimeout(rendererStallRecoveryTimer);
+        rendererStallRecoveryTimer = null;
     }
     if (mousemoveHandler) {
         window.removeEventListener("mousemove", mousemoveHandler);

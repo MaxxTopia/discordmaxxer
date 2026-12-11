@@ -51,6 +51,7 @@ const PLUGINS_DEFAULT_ON: string[] = [
     "WebKeybinds",
     "WebScreenShareFixes",
     "BetterGifPicker",
+    "NotificationVolume", // separate 0–100% control for Discord notification/in-app sounds
     // Privacy / telemetry kill
     "NoTrack", // disables /science + /tracking analytics endpoints
     "DisableCallIdle", // stops auto-voice-disconnect after 5 min (saves a heartbeat round-trip on idle)
@@ -83,7 +84,8 @@ const PLUGINS_DEFAULT_ON: string[] = [
     "DMBeta", // MAXXER++ perk: opt-in beta channel for prerelease GitHub tags
     "DMVotes", // MAXXER++ perk: panel for voting on candidate features (polls in #vip-chat)
     "SpotifyControls", // Spotify mini-player above the account panel with playback controls
-    "PlaylistmaxxingPresence" // music.maxxtopia.com rich-presence listening card
+    "PlaylistmaxxingPresence", // music.maxxtopia.com rich-presence listening card
+    "PlaylistmaxxingControls" // Spotify-like account-panel controls via the optional local bridge
 ];
 
 const VENCORD_DEFAULTS = {

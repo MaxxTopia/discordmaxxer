@@ -5,12 +5,14 @@
  *
  * Broadcasts "Listening to music.maxxtopia.com" on your Discord profile with
  * the live song title, artist, live progress bar, and album artwork when
- * broadcasting from Playlistmaxxing (music.maxxtopia.com) via Streammaxxing.
+ * broadcasting from Playlistmaxxing (music.maxxtopia.com). The preferred
+ * transport is Discordmaxxer's built-in loopback bridge; the Streammaxxing
+ * hub remains a backwards-compatible fallback for older installs.
  */
 
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
-import { FluxDispatcher } from "@webpack/common";
+import { ApplicationAssetUtils, FluxDispatcher } from "@webpack/common";
 
 import { setPlaylistmaxxingPresenceActive } from "../_dm-shared/activityPriority";
 
@@ -20,8 +22,12 @@ const NAME = "Playlistmaxxing";
 const SOURCE_LABEL = "music.maxxtopia.com";
 const URL = "https://music.maxxtopia.com";
 const PLAYLISTMAXXING_LOGO_URL = "https://maxxtopia.com/logos/playlistmaxxing.webp";
-const HUB_EVENTS = "http://127.0.0.1:4747/events";
-const HUB_SNAPSHOT = "http://127.0.0.1:4747/nowplaying";
+const BRIDGE_BASE = "http://127.0.0.1:47847/v1/playlistmaxxing";
+const LEGACY_BASE = "http://127.0.0.1:4747";
+const TRANSPORTS = [
+    { key: "bridge", snapshotUrl: `${BRIDGE_BASE}/now-playing`, eventsUrl: `${BRIDGE_BASE}/events` },
+    { key: "legacy", snapshotUrl: `${LEGACY_BASE}/nowplaying`, eventsUrl: `${LEGACY_BASE}/events` }
+] as const;
 const POLL_INTERVAL_MS = 4_000;
 const ACTIVITY_TYPE_LISTENING = 2;
 
@@ -38,16 +44,18 @@ type Song = {
 
 let current: Song | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
-let es: EventSource | null = null;
+const eventSources = new Map<string, EventSource>();
+const transportSongs = new Map<string, Song | null>();
 let refreshGeneration = 0;
-let lastHeartbeat = 0;
-let hubOfflineFailures = 0;
+let transportOfflineFailures = 0;
 let lastActivityJson = "";
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+const assetIdCache = new Map<string, string | null>();
 
 const settings = definePluginSettings({
     liveSync: {
         type: OptionType.BOOLEAN,
-        description: "Live-sync the song you're playing in Playlistmaxxing (Broadcast on in web app + streammaxxing running).",
+        description: "Live-sync the song you're playing in Playlistmaxxing. Use the web app's Show on Discord toggle; Streammaxxing is optional.",
         default: true,
         onChange: () => reconnect()
     },
@@ -77,24 +85,51 @@ function syncActivityPriority() {
     setPlaylistmaxxingPresenceActive(Boolean(s.showWhenIdle || current?.playing));
 }
 
-function buildActivity(): any | null {
+function cleanText(value: unknown): string | undefined {
+    const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+    return text || undefined;
+}
+
+async function resolveAssetId(url: string): Promise<string | undefined> {
+    const cached = assetIdCache.get(url);
+    if (cached !== undefined || assetIdCache.has(url)) return cached ?? undefined;
+    try {
+        // Discord's activity payload needs the app-scoped external-asset id
+        // returned by this resolver. Sending the public URL itself renders as
+        // a question-mark placeholder in the Rich Presence card.
+        const ids = await ApplicationAssetUtils.fetchAssetIds(APP_ID, [url]);
+        const id = ids?.[0] || null;
+        assetIdCache.set(url, id);
+        return id ?? undefined;
+    } catch {
+        // Keep the activity usable if an image host is temporarily unavailable.
+        assetIdCache.set(url, null);
+        return undefined;
+    }
+}
+
+async function buildActivity(): Promise<any | null> {
     const s = settings.store;
     const song = current;
     if (!song && !s.showWhenIdle) return null;
     if (song && !song.playing && !s.showWhenIdle) return null;
 
-    // Discord accepts public HTTPS artwork URLs here and media-proxies them for
-    // viewers. Resolving track URLs as application asset keys makes arbitrary
-    // Playlistmaxxing artwork fall back to the Discordmaxxer app icon.
-    const assets: Record<string, string> = {
-        small_image: PLAYLISTMAXXING_LOGO_URL,
-        small_text: "Playlistmaxxing • music.maxxtopia.com"
-    };
-    if (song?.art) {
-        assets.large_image = song.art;
-        assets.large_text = song.title
-            ? `${song.title}${song.artist ? ` by ${song.artist}` : ""}${song.album ? ` • ${song.album}` : ""}`
-            : NAME;
+    const title = cleanText(song?.title);
+    const artist = cleanText(song?.artist);
+    const [smallImage, largeImage] = await Promise.all([
+        resolveAssetId(PLAYLISTMAXXING_LOGO_URL),
+        song?.art ? resolveAssetId(song.art) : Promise.resolve(undefined)
+    ]);
+    const assets: Record<string, string> = {};
+    if (smallImage) {
+        assets.small_image = smallImage;
+        assets.small_text = "Playlistmaxxing • music.maxxtopia.com";
+    }
+    if (largeImage) {
+        assets.large_image = largeImage;
+        // Keep the artwork tooltip useful without repeating the complete title
+        // and artist that Discord already displays in details/state.
+        assets.large_text = artist || "Playlistmaxxing artwork";
     }
 
     let timestamps: { start: number; end?: number } | undefined;
@@ -105,8 +140,8 @@ function buildActivity(): any | null {
         timestamps = { start: Date.now() - (song.progressMs || 0) };
     }
 
-    const details = song?.title || "Every platform. One playlist.";
-    const state = song?.artist ? `${song.artist} • ${SOURCE_LABEL}` : SOURCE_LABEL;
+    const details = title || "Every platform. One playlist.";
+    const state = artist || SOURCE_LABEL;
     const showButton = s.showButton;
 
     return {
@@ -134,16 +169,36 @@ async function refresh() {
     } catch { /* ignore */ }
 }
 
-function applyNowPlaying(d: any) {
+function selectCurrentSong(): Song | null {
+    // Prefer the new built-in bridge when both transports report a track. If a
+    // user has not updated the website yet, the legacy hub can still be the
+    // only live source, so never let an idle bridge hide a live legacy track.
+    const live = TRANSPORTS
+        .map(transport => transportSongs.get(transport.key))
+        .find(song => song?.playing);
+    if (live) return live;
+    if (settings.store.showWhenIdle) {
+        return TRANSPORTS.map(transport => transportSongs.get(transport.key)).find(Boolean) ?? null;
+    }
+    return null;
+}
+
+function refreshSelectedSong() {
+    const next = selectCurrentSong();
+    const changed = JSON.stringify(next) !== JSON.stringify(current);
+    current = next;
+    if (changed) void refresh();
+}
+
+function applyNowPlaying(d: any, transportKey: string) {
     if (!d || d.t !== "nowplaying") return;
-    if (d.kind === "idle" || d.is_playing === false) {
-        current = null;
-        lastHeartbeat = 0;
-        void refresh();
+    if (d.kind === "idle") {
+        transportSongs.set(transportKey, null);
+        refreshSelectedSong();
         return;
     }
     if (d.kind !== "track") return;
-    current = {
+    transportSongs.set(transportKey, {
         title: d.title,
         artist: d.artist,
         album: d.album,
@@ -152,9 +207,8 @@ function applyNowPlaying(d: any) {
         durationMs: Number(d.duration_ms) || 0,
         progressMs: Number(d.progress_ms) || 0,
         playing: d.is_playing !== false
-    };
-    lastHeartbeat = Date.now();
-    void refresh();
+    });
+    refreshSelectedSong();
 }
 
 async function syncSnapshot() {
@@ -165,69 +219,83 @@ async function syncSnapshot() {
     if (document.hidden && !current?.playing) {
         return;
     }
-    // If the local Streammaxxing hub is offline (127.0.0.1:4747), back off
-    // polling to once every ~32 seconds to avoid constant rejected promise churn.
-    if (hubOfflineFailures > 2 && (hubOfflineFailures % 8 !== 0)) {
-        hubOfflineFailures++;
+    // If neither local transport is running, back off to once every ~32
+    // seconds. A live bridge or legacy hub resets the counter immediately.
+    if (transportOfflineFailures > 2 && (transportOfflineFailures % 8 !== 0)) {
+        transportOfflineFailures++;
         return;
     }
-    try {
-        const response = await fetch(HUB_SNAPSHOT, { cache: "no-store" });
-        if (!response.ok) {
-            hubOfflineFailures++;
-            handleHubDisconnect();
-            return;
+    const results = await Promise.all(TRANSPORTS.map(async transport => {
+        try {
+            const response = await fetch(transport.snapshotUrl, { cache: "no-store" });
+            if (!response.ok) return false;
+            applyNowPlaying(await response.json(), transport.key);
+            return true;
+        } catch {
+            return false;
         }
-        hubOfflineFailures = 0;
-        applyNowPlaying(await response.json());
-    } catch {
-        hubOfflineFailures++;
-        handleHubDisconnect();
+    }));
+    if (results.some(Boolean)) {
+        transportOfflineFailures = 0;
+        return;
     }
+    transportOfflineFailures++;
+    handleTransportDisconnect();
 }
 
-function handleHubDisconnect() {
-    // If we were playing but haven't had a heartbeat in 15 seconds, clear the activity
-    if (current && Date.now() - lastHeartbeat > 15_000 && !settings.store.showWhenIdle) {
-        current = null;
-        void refresh();
-    }
+function handleTransportDisconnect() {
+    // A failed snapshot/SSE reconnect is not proof that playback stopped. Keep
+    // the last confirmed activity until the transport explicitly sends `idle`;
+    // this prevents a short local hiccup from making the card disappear while
+    // the song is still playing.
 }
 
 function disconnect() {
-    if (es) { try { es.close(); } catch { /* ignore */ } es = null; }
+    for (const source of eventSources.values()) {
+        try { source.close(); } catch { /* ignore */ }
+    }
+    eventSources.clear();
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    reconnectTimer = null;
 }
 
 function connect() {
     disconnect();
     if (!settings.store.liveSync) return;
-    try {
-        es = new EventSource(HUB_EVENTS);
-        es.onopen = () => {
-            void syncSnapshot();
-        };
-        es.onmessage = (e: MessageEvent) => {
-            let d: any;
-            try { d = JSON.parse(e.data); } catch { return; }
-            applyNowPlaying(d);
-        };
-        es.onerror = () => { /* EventSource auto-reconnects */ };
-    } catch { /* EventSource unavailable */ }
+    for (const transport of TRANSPORTS) {
+        try {
+            const source = new EventSource(transport.eventsUrl);
+            eventSources.set(transport.key, source);
+            source.onopen = () => void syncSnapshot();
+            source.onmessage = (e: MessageEvent) => {
+                let d: any;
+                try { d = JSON.parse(e.data); } catch { return; }
+                applyNowPlaying(d, transport.key);
+            };
+            source.onerror = () => {
+                // EventSource performs its own reconnect. Keep the snapshot
+                // poll as the bounded fallback and do not churn new sockets.
+            };
+        } catch { /* EventSource unavailable */ }
+    }
+    if (!eventSources.size) {
+        reconnectTimer = setTimeout(connect, 5_000);
+    }
 }
 
 function reconnect() {
-    hubOfflineFailures = 0;
+    transportOfflineFailures = 0;
+    transportSongs.clear();
     connect();
     if (!settings.store.liveSync) {
         current = null;
-        lastHeartbeat = 0;
     }
     void syncSnapshot().finally(() => refresh());
 }
 
 export default definePlugin({
     name: "PlaylistmaxxingPresence",
-    description: "Shows \"Listening to music.maxxtopia.com\" on your Discord — live-syncs the current song, artist, and album art when you Broadcast from Playlistmaxxing.",
+    description: "Shows \"Listening to music.maxxtopia.com\" on your Discord — live-syncs the current song, artist, album art, and progress from Playlistmaxxing without requiring Streammaxxing.",
     authors: [{ name: "Diggy", id: 0n }],
     enabledByDefault: true,
     settings,
@@ -253,6 +321,7 @@ export default definePlugin({
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = null;
         disconnect();
+        transportSongs.clear();
         current = null;
         setPlaylistmaxxingPresenceActive(false);
         setActivity(null);

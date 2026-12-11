@@ -1,5 +1,217 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-09 — DMCursor anchor and input-path repair
+
+- **Scope**: continue the report that rapid circles and fast left-to-right
+  movement could make DMCursor visibly lag or freeze in place.
+- **Finding**: the candidate had moved from the last smooth live build's
+  `mousemove` input path to `pointermove`, while the animated/filter-bearing
+  SVG still shared the moving element. That combination could coalesce input
+  more aggressively and make each position update carry the effect layer.
+- **Implemented locally**: the cursor now wraps its SVG in an
+  `.anime-cursor-visual` child. The root anchor has no filter and receives the
+  latest `mousemove` coordinate immediately in capture phase; the child keeps
+  the skin glow and animation. Stiiizy particle creation remains queued to one
+  display frame. Existing idle, blur, visibility, fullscreen, and Tournament
+  Mode behavior remains in place.
+- **Build gates**: `pnpm exec prettier --check plugins/DMCursor/index.tsx`,
+  `git diff --check`, `pnpm test`, strict `pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` pass. The rebuilt overlay staged
+  successfully with zero strict-rebrand warnings.
+- **Runtime gate**: the running isolated candidate was reloaded from the
+  rebuilt overlay. DMCursor started with Chidori enabled; after fresh movement
+  the root moved from `(110,120)` to `(690,500)`, reported `filter: none`, and
+  the child retained the expected Chidori drop-shadow. This is a wiring and
+  fresh-reload check, not proof of physical buttery-smooth feel.
+- **Release state**: still an uncommitted local candidate on
+  `codex/display-name-opt-20261202`; nothing was pushed, published, or sent
+  externally. The canonical dirty checkout remains untouched.
+- **Remaining risk/test**: Diggy must physically spin the cursor rapidly and
+  sweep it left/right in normal mode, then repeat with Tournament Mode. If it
+  still freezes, the next step is to capture renderer long tasks/compositor
+  stalls during that exact motion rather than adding more cursor animation.
+- **Best next step**: perform that short physical feel check on the currently
+  running candidate before deciding whether to release this cursor pass.
+
+## 2026-12-09 — selected-text copy context-menu fix
+
+- **Scope**: investigate the report that right-clicking highlighted Discord
+  message text did not provide a usable Copy action.
+- **Root cause**: the Discordmaxxer web-context-menu bridge routed every
+  non-composer `contextmenu` event through Discord's web handler. A selected
+  message therefore missed Chromium/Electron's native text menu, even though
+  the browser selection and clipboard APIs themselves were working.
+- **Implemented locally**: added a narrow selected-text target check to the
+  Vencord rebrand pipeline. When a non-collapsed selection belongs to the
+  right-clicked message, the native callback is used; composer right-clicks
+  keep their native route, while ordinary message/image menus keep Discord's
+  normal route. The build verifier now requires this selected-text marker.
+- **Build gates**: `git diff --check`, both rebrand-script syntax checks,
+  `pnpm test`, `pnpm testTypes`, strict `pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` pass. The strict overlay applied the
+  two new patches with zero warnings; the staged renderer fingerprint and all
+  existing image-copy/menu checks pass.
+- **Runtime gate**: the verified dev candidate reached the Discord channel
+  surface. A real message selection was right-clicked through the candidate;
+  no Discord web menu was inserted, and copying the selection produced the
+  exact full message text in the clipboard. This proves the routing and copy
+  path, but Diggy should still perform the direct visual check that the native
+  menu visibly contains **Copy**.
+- **Release state**: this remains an uncommitted local candidate on
+  `codex/display-name-opt-20261202`. The installed/live client was not
+  replaced, nothing was pushed, tagged, published, or sent externally, and
+  the canonical dirty checkout remains untouched.
+- **Best next step**: in the visible candidate, highlight a message, right
+  click, choose **Copy**, and paste into the composer or another text field;
+  then confirm ordinary message/image menus still behave normally. If that
+  passes, review the accumulated candidate changes separately before any
+  release decision.
+
+## 2026-12-08 — DMCursor movement compositor pass
+
+- **Scope**: continue the foreground smoothness work after the focused DMCursor
+  A/B showed that the candidate was not slower than the last live package, but
+  the cursor still did not feel consistently smooth by eye.
+- **Implemented locally**: moved Stiiizy smoke-particle creation out of the raw
+  `mousemove` handler and into the existing one-per-frame cursor paint, so a
+  high-polling mouse cannot create DOM particles on every input event. Kept the
+  Chidori lightning flash but changed it to opacity-only animation, and added
+  targeted `will-change: transform` only to the small Sharingan/Rasengan/Chidori
+  nodes that actually animate transforms. The entire SVG is no longer forced
+  onto a layer.
+- **Build gates**: `git diff --check`, `pnpm testTypes`, strict overlay build,
+  and `node overlay-scripts/verify-build.mjs` pass. The rebuilt bundle matches
+  the candidate source fingerprint and completed with zero strict-rebrand
+  warnings.
+- **Runtime gate**: the verified candidate was fully relaunched from this
+  worktree. The renderer was visible and focused; after a real pointer move,
+  Chidori effects reported `running`, the cursor was visible at the latest
+  pointer position, and the effects returned to the explicit idle/paused state
+  after inactivity. A bounded foreground sample recorded 385 frames with an
+  8.771 ms average gap, 7 ms p95, and 97.3 ms maximum gap. A higher-frequency
+  input pass recorded 346 frames with an 8.696 ms average gap, 7.1 ms p95, and
+  the same 97.3 ms maximum gap; renderer layout time was 0.0116 s in that pass.
+  These synthetic CDP samples are directional, not a guarantee of hardware
+  feel.
+- **Release state**: this is an uncommitted local candidate on
+  `codex/display-name-opt-20261202`; nothing was pushed, tagged, published, or
+  sent externally. The canonical dirty checkout and unrelated WIP remain
+  untouched.
+- **Remaining risk/test**: the hidden-cursor comparison previously showed long
+  frame gaps too, so DMCursor is not proven to be the only source of every
+  perceived hitch. Diggy still needs to move a physical mouse with DMCursor on
+  in normal mode, try the selected animated skin, and repeat in Tournament
+  Mode. If the physical stutter remains, the next investigation should trace
+  Discord's renderer/background work rather than adding more cursor layers.
+- **Best next step**: perform that short manual feel check on the currently
+  running candidate; only after acceptance should the separate commit/release
+  decision be made.
+
+## 2026-12-07 — foreground A/B for DMCursor lag report
+
+- **Scope**: compare the last installed/live v0.7.165 package with the isolated
+  `codex/display-name-opt-20261202` candidate using the same foreground-window
+  pointer path, then isolate the candidate's cursor animations without changing
+  persisted settings.
+- **Method**: both clients were visibly foregrounded with Chromium reporting
+  `document.hidden=false`, `visibilityState=visible`, and `document.hasFocus()`.
+  The matched-window run used 28 pointer moves plus a 1.8-second frame probe;
+  the CPU run used 70 moves over about 10 seconds on the same 16-logical-core
+  PC. A separate alternating candidate run temporarily forced the cursor child
+  animations to `paused`, then removed the style before leaving the candidate
+  running.
+- **Measured result**: candidate aggregate CPU was 7.99% all-core normalized
+  versus 7.76% for last live (effectively parity; not a meaningful regression).
+  Candidate pointer moves averaged 11.70 ms (p95 58.02 ms, max 93.18 ms)
+  versus 15.02 ms (p95 54.32 ms, max 147.43 ms) for last live. The candidate
+  frame probe was directionally better (200 frames, max gap 97 ms versus 148
+  frames, max gap 257 ms), but DOM/listener counts differed, so this is not a
+  standalone release claim.
+- **Animation isolation**: active Chidori effects reported `running`; the
+  temporary paused condition reported `paused`. Renderer task time was only
+  modestly lower while paused (about 4.25–4.64 s active versus 3.82–4.08 s
+  paused across the alternating runs), and input latency did not improve
+  consistently. The visual animation cost is real but is not proven to be the
+  primary source of the perceived stutter.
+- **Finding**: “not live yet” is not the cause of the lag. The old live package
+  still has the broad `:root:not(:focus-within)` pause rule, so its effects were
+  unintentionally paused during ordinary focused use; the candidate restores
+  the intended moving effects. That can make the candidate feel busier even
+  though the controlled CPU/input comparison is approximately equal or better.
+- **Release state**: no code was changed by this A/B pass; nothing was pushed,
+  tagged, published, or sent externally. The candidate is still local and
+  running for manual feel testing. It is not yet proven better in every way.
+- **Best next step**: Diggy should do a short side-by-side feel check with the
+  candidate's normal DMCursor effects and Tournament Mode, then we can either
+  keep the intended animation behavior and finish the remaining release gates,
+  or make a narrowly scoped cursor-animation optimization if the live feel
+  still stutters.
+
+## 2026-12-06 — restore DMCursor motion effects in focused Discord
+
+- **Scope**: investigate the report that DMCursor stuttered and lost its normal
+  moving effects in the current candidate, then compare the behavior against
+  the intended idle animation contract before reconsidering release readiness.
+- **Root cause**: DMCursor paused all child animations with
+  `:root:not(:focus-within)`. Discord can keep `BODY` as the active element
+  while its focused window is being used, so `:focus-within` was false during
+  ordinary pointer movement. A normal page reload also kept the already
+  injected renderer bundle, so the first runtime check still showed the old
+  selector until the verified candidate was fully relaunched.
+- **Implemented locally**: `plugins/DMCursor/index.tsx` now pauses effects
+  only for the plugin's explicit idle class or its explicit unfocused-window
+  class. `overlay-scripts/verify-build.mjs` now rejects the broad selector and
+  requires the explicit unfocused boundary as a release-time regression gate.
+- **Build gates**: `pnpm test`, `pnpm build`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`,
+  `node overlay-scripts/verify-build.mjs`, and `git diff --check` pass. The
+  staged renderer is 1,919 KB and the overlay completed with zero strict-
+  rebrand warnings.
+- **Runtime gate**: the actual isolated candidate was fully relaunched from
+  this checkout. With the focused window and a pointer move, the Chidori glow,
+  core, and lightning animations report `running` at 300 ms and 1.5 seconds;
+  after roughly 3.3 seconds the cursor receives `anime-cursor--idle` and the
+  same animations report `paused`. Tournament Mode was inactive in this
+  check.
+- **Release state**: this repair and the release-gate assertion are local and
+  uncommitted on `codex/display-name-opt-20261202`; nothing was pushed,
+  tagged, published, or sent externally. Existing unrelated dirty work and
+  artifacts remain untouched.
+- **Diggy test**: move the cursor around Discord in the running candidate and
+  confirm it feels smooth, the normal effects run while moving and briefly
+  afterward, and the effects stop only after idle. Repeat once with Tournament
+  Mode intentionally on to confirm its deliberate low-cost behavior.
+- **Best next step**: if the manual feel check passes, complete the remaining
+  real attachment/playlist/screenshare and clean-package gates before making a
+  separate explicit release decision. This candidate is not yet proven
+  better in every way or ready for an all-user push solely from automation.
+
+## 2026-12-06 — brighten the MAXXER++ tier label
+
+- **Scope**: make the highest tier label read as solid gold and premium in the
+  Discordmaxxer settings card, without changing the Founder strip, layout, or
+  animation behavior.
+- **Implemented locally**: `plugins/_dm-shared/VipCard.tsx` now gives MAXXER++
+  a bright solid-gold face (`#FFD84D`), heavier weight, a small light halo, and
+  a warm outer glow. The `++` remains the intentional deep-wine accent.
+  A first gradient treatment rendered too muddy in Chromium, so it was removed
+  in favor of the more reliable solid fill.
+- **Build gates**: `git diff --check`, `pnpm test`, strict
+  `DM_STRICT_REBRAND=1 DM_SKIP_VENCORD_INSTALL=1 pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` all pass with zero strict-rebrand
+  warnings.
+- **Runtime gate**: the running v0.7.165 candidate was reloaded from this
+  checkout's rebuilt `vencord-dist`; the settings card visibly shows the
+  brighter gold MAXXER++ label in both the header and active tier row.
+- **Release state**: this focused visual change is uncommitted, not pushed,
+  tagged, published, or installed for users. Existing unrelated dirty work and
+  artifacts remain untouched.
+- **Diggy test**: visually confirm the gold treatment on the intended display
+  and decide separately whether this local candidate should be committed and
+  released.
+- **Best next step**: user acceptance first; no release action is authorized
+  by this request.
+
 ## 2026-12-06 — collapse the blank native upload shell while the preview is visible
 
 - **Scope**: follow-up to the X-removal repair. The custom DMEmoji thumbnail
@@ -6414,3 +6626,401 @@ Release/proof boundary:
   If native transport controls are still wanted, define and implement a
   narrow authenticated/local `song_control` bridge in Streammaxxing first,
   then wire Discordmaxxer to that contract in a separate change.
+
+## 2026-12-06 - standalone Playlistmaxxing bridge and controls candidate
+
+- **Scope**: remove the public feature's dependency on the full Streammaxxing
+  companion. Discordmaxxer now owns an optional loopback bridge at
+  `127.0.0.1:47847/v1/playlistmaxxing`; Playlistmaxxing discovers it from the
+  normal `Show on Discord` toggle and publishes the current track through a
+  short-lived website session. No external Discord message, publication, or
+  deployment was performed.
+- **Source changes**: `src/main/playlistmaxxingBridge.ts` adds exact-origin
+  CORS, session validation, strict payload bounds, SSE snapshots/commands, an
+  authenticated local control route, and a 22-second presence lease. The
+  bridge starts after the normal Discord bootstrap and is never awaited, so a
+  port conflict cannot block Discord startup. `plugins/PlaylistmaxxingControls`
+  renders a Spotify-like account-panel card with artwork, progress, and
+  previous/play-next controls only while a live Playlistmaxxing page is
+  connected. `PlaylistmaxxingPresence` prefers the bridge while retaining the
+  old Streammaxxing transport as a fallback. `index.html` wires the site to the
+  bridge with automatic session discovery and command delivery.
+- **Verification**: `git diff --check`, `pnpm testTypes`, `pnpm lint`,
+  `pnpm verifyPlugins`, `pnpm build`, `pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` pass. The bridge contract passed
+  health, website session, control session, publish, snapshot, SSE command
+  delivery, and forbidden-origin checks; the lease test returned `idle` after
+  expiry. The staged renderer contains both new plugins and the source
+  fingerprint matches this checkout.
+- **Evidence boundary**: no live visual account-panel test has been run with a
+  real logged-in Playlistmaxxing browser session. The bridge test used a local
+  contract harness, so artwork rendering and actual site playback remain a
+  user/device gate. Controls fail closed when no live page is connected and
+  Discord startup remains independent of the bridge.
+- **Current boundary**: intended source changes are still uncommitted in this
+  isolated worktree on `codex/display-name-opt-20261202`; they are not pushed,
+  published, or installed for users. Existing untracked benchmark and launch
+  artifacts remain untouched.
+- **Next action**: reload the running candidate, enable `Show on Discord` in
+  Playlistmaxxing, play a harmless track, verify the profile card and account
+  panel, test previous/play-next, then close the page and confirm the card
+  disappears. Only after that acceptance gate should a separate explicit
+  commit/push/publish decision be made.
+
+## 2026-12-06 - local runtime acceptance of standalone bridge
+
+- Rebuilt `pnpm overlay:vencord` and fully relaunched the Electron candidate from
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202`. The bridge
+  health route returned `200` with `controls: true`, proving the main-process
+  startup path is active in the freshly launched client.
+- Published a bounded QA track through the website-origin contract. The actual
+  Discordmaxxer account panel rendered the Playlistmaxxing logo/art slot, title,
+  artist, source, progress, and previous/pause/next controls. A live SSE client
+  enabled the controls; clicking Pause delivered `{"command":"toggle"}` to the
+  connected site-side listener.
+- After the 22-second lease elapsed without another presence heartbeat, the
+  bridge returned `idle` and the actual account-panel card disappeared. This
+  verifies stale presence cleanup in the running renderer, not just the contract
+  harness.
+- **Evidence boundary**: this is a real local Discordmaxxer UI/runtime proof with
+  a controlled bridge payload. It is not proof of the uncommitted Playlistmaxxing
+  `index.html` running in a logged-in browser, real audible playback, or a second
+  account/device seeing the profile activity. No commit, push, deployment, or
+  external message was performed.
+- **Next action**: if this candidate is accepted, run the site-side browser gate
+  with the real `Show on Discord` toggle and then make a separate explicit release
+  decision for the two isolated worktrees.
+
+## 2026-12-06 - settings card origin audit
+
+- Git history confirms the original card at `5540a3c` already used the dark navy
+  gradient. It had no Founder strip. The first Founder strip arrived in
+  `2dab455` / v0.6.0 with gold/red styling; the current cyan/purple strip is a
+  later redesign. The source-backed visual comparison is
+  `C:\Users\Diggy\Documents\Codex\2026-11-17\i-noti\settings-card-origin.png`.
+
+## 2026-12-06 - MAXXER++ gold readability and shimmer refinement
+
+- **Scope**: refine the MAXXER++ tier label in the shared Discordmaxxer VIP
+  card after the prior gold treatment read too softly and did not match the
+  neighboring tier labels closely enough.
+- **Source change**: `plugins/_dm-shared/VipCard.tsx` now uses the original
+  metallic-gold face color with a restrained pulse between readable gold and
+  a short warm highlight. The bloom was reduced, a dark edge was retained for
+  contrast, and the existing deep-wine `++` accent remains separate. The
+  animation respects `prefers-reduced-motion`.
+- **Verification**: `pnpm test`, strict `pnpm overlay:vencord`, and
+  `node overlay-scripts/verify-build.mjs` passed. The rebuilt renderer was
+  reloaded in the running v0.7.165 local candidate and the actual
+  Discordmaxxer settings card was inspected at both the large header size and
+  compact tier-row size. Both were readable and visually consistent with the
+  other tier labels.
+- **Current boundary**: this remains an uncommitted change in the isolated
+  worktree `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202`.
+  It was not pushed, published, or installed for other users. Existing dirty
+  files and untracked benchmark/launch artifacts were preserved.
+- **Next action**: if the visual is accepted, take a screenshot during the
+  highlight phase for final visual sign-off, then make a separate explicit
+  commit/push/publish decision.
+
+## 2026-12-06 - MAXXER++ solid gold pass
+
+- **Scope**: increase the MAXXER++ label's gold saturation after the prior
+  pulse still leaned too pale at rest.
+- **Source change**: the gold animation now rests on a richer solid-gold
+  `#E8B83E` face, rises only to warm yellow-gold highlight tones, and keeps a
+  dark edge for crisp contrast. The deep-wine `++` accent, pulse timing, and
+  reduced-motion fallback remain intact.
+- **Verification**: `pnpm test`, strict `pnpm overlay:vencord`,
+  `node overlay-scripts/verify-build.mjs`, and `git diff --check` passed. The
+  rebuilt renderer was Ctrl+R reloaded into the running v0.7.165 candidate;
+  the actual settings card was inspected at rest and during the highlight in
+  both the large header and compact MAXXER++ row.
+- **Current boundary**: this is still uncommitted in the isolated worktree
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` and was
+  not pushed, published, or installed for other users. Unrelated dirty and
+  untracked files remain preserved.
+
+## 2026-12-06 - MAXXER++ balanced champagne-gold pass
+
+- **Scope**: pull the label back from the overly orange solid-gold pass after
+  visual review, while keeping the requested shimmer/pulse and readability.
+- **Source change**: `plugins/_dm-shared/VipCard.tsx` now uses a richer
+  champagne-gold base (`#F0C862`) with warm gold highlight tones rather than
+  the orange `#E8B83E` range or a near-white flash. The dark edge and warm glow
+  remain, the wine-colored `++` stays unchanged, and reduced-motion behavior
+  still resolves to the readable base color.
+- **Verification**: `pnpm test`, strict `pnpm overlay:vencord`,
+  `node overlay-scripts/verify-build.mjs`, and `git diff --check` passed. The
+  rebuilt renderer was Ctrl+R reloaded into the running v0.7.165 candidate;
+  the actual settings card was inspected at rest and during the pulse in both
+  the large header and compact MAXXER++ row.
+- **Current boundary**: this remains an uncommitted local change in the
+  isolated worktree above. It was not pushed, published, or installed for
+  other users; unrelated dirty and untracked files remain preserved.
+- **Next action**: get Diggy's visual sign-off, then decide separately whether
+  to commit, push, and publish this UI-only change.
+
+## 2026-12-06 - screenshare Error 2012 reliability candidate
+
+- **Scope**: investigate the reported Discord screenshare failure where the
+  sender remains in the call and appears `LIVE`, but the viewer receives a
+  stream-start failure / Error 2012. This work is local to the isolated
+  candidate and was not published.
+- **Observed cause and risk**: the current Windows application-share path
+  withheld Chromium's normal loopback audio and depended on an optional native
+  process-capture handoff. At the same time, the renderer forced custom video
+  constraints before Discord had attached its sender. A failure in either
+  boundary could leave a partially-created share: Discord advertised the
+  stream while the viewer received no usable video frames. The local runtime
+  also recorded a closed WGC source followed by an unhandled `no video stream`
+  rejection; that is a separate cancellation boundary that must not poison a
+  later share.
+- **Source changes**: `src/main/screenShare.ts` now always supplies normal
+  Chromium loopback audio when Windows sharing requests audio; the renderer
+  may replace it after a successful native handoff, but never starts video-only
+  just because optional isolation is unavailable. `screenShareFixes.ts` now
+  treats strict per-window capture as explicit opt-in, keeps loopback on native
+  capture failure, clears the picker selection after each media request, and
+  lets Discord negotiate video before applying the existing post-submit
+  quality pass. `ScreenSharePicker.tsx` no longer mutates Discord's pre-capture
+  Go Live bitrate/dimension defaults. The settings copy and default now make
+  the safer, compatible behavior clear: normal Discord audio by default and
+  best-effort per-window isolation only when explicitly enabled.
+- **Verification**: `pnpm test` passed (lint and TypeScript); strict
+  `pnpm overlay:vencord` rebuilt/staged the renderer in 13.2 seconds; `pnpm
+  build` passed in 1.885 seconds; and `node overlay-scripts/verify-build.mjs`
+  passed all structural, version, fingerprint, and required-plugin checks.
+  The candidate was fully relaunched from the verified worktree after the
+  main-process change, and the actual Discordmaxxer window returned normally
+  to the Friends view using the candidate renderer.
+- **Evidence boundary**: this proves source/build integrity and local startup,
+  not a recipient-side stream. I did not start a live share into the open call
+  because that would transmit the user's screen to another person. The final
+  gate is a real call with a recipient: share a window and the full screen,
+  confirm the viewer receives video, stop, then repeat once with the optional
+  per-window-audio setting enabled. Discord documents Error 2012 as a video
+  stream timeout on the viewer side, so network/hardware-acceleration issues
+  can still produce the same code independently of this client fix.
+- **Current boundary**: the intended screenshare changes remain uncommitted in
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` on
+  `codex/display-name-opt-20261202`. No commit, push, deployment, external
+  message, or live release was performed. Existing dirty files and untracked
+  benchmark/launch artifacts were preserved.
+- **Diggy-owed test / best next action**: in the freshly running candidate,
+  make one controlled share to a trusted recipient and report whether the
+  viewer sees the stream. If it still fails, capture the recipient's exact
+  error plus whether the share was a window or full screen; those two facts
+  determine whether the remaining issue is transport/network or a specific
+  capture backend.
+
+## 2026-12-06 - screenshare recipient acceptance
+
+- **Acceptance result**: Diggy reports that the recipient can now see the
+  shared video from the patched candidate. This closes the recipient-side
+  video-delivery gate for the tested share path and confirms the earlier
+  `LIVE`/no-video failure was fixed in practice.
+- **Evidence boundary**: this is one real recipient confirmation. It does not
+  yet cover every combination of window versus full-screen capture, audio
+  isolation enabled, hardware acceleration state, or network/device pair.
+- **Current boundary**: the screenshare changes remain uncommitted in the
+  isolated candidate worktree and have not been pushed, deployed, or released
+  to users.
+- **Best next action**: optionally run one full-screen and one window-share
+  smoke check with audio, then make a separate explicit release decision.
+
+## 2026-12-09 - DMCursor movement coalescing pass
+
+- **Scope**: address the report that rapid left-to-right and circular motion
+  still freezes or stutters in the local Discordmaxxer candidate.
+- **Source change**: `plugins/DMCursor/index.tsx` now coalesces cursor
+  transform writes and Stiiizy smoke work into one `requestAnimationFrame`
+  callback. The handler still records the latest `mousemove` coordinates and
+  keeps the explicit idle/focus behavior; it no longer writes a DOM transform
+  for every high-polling hardware event or uses the capture phase. The moving
+  anchor remains unfiltered while skin glow stays on the child artwork layer.
+- **Verification**: Prettier, `git diff --check`, `pnpm test`, strict
+  `pnpm overlay:vencord`, and `pnpm verify:build` passed. The running local
+  candidate was reloaded from the rebuilt overlay; its DMCursor node and
+  animated SVG were present. A high-frequency automated pointer probe was
+  stopped after the Chromium session became unresponsive, so that probe is
+  not treated as performance proof. A real-window CUA inspection confirmed
+  the candidate window rendered normally, but the screenshot path cannot prove
+  subjective cursor smoothness.
+- **Current boundary**: this remains an uncommitted local candidate change in
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` on
+  `codex/display-name-opt-20261202`. It was not pushed, deployed, or released;
+  unrelated dirty and untracked files were preserved.
+- **Diggy-owed test / best next action**: move the cursor rapidly in a line and
+  circle in the freshly reloaded candidate. If it still visibly freezes, the
+  next step is a bounded renderer long-task trace and comparison with the exact
+  v0.7.165 live cursor path, rather than adding more event work blindly.
+
+## 2026-12-09 - DMCursor complete native fallback pass
+
+- **Scope**: continue the local smoothness repair after the foreground trace
+  showed that a late renderer frame could leave only a minimal native cursor
+  core visible.
+- **Source change**: `plugins/DMCursor/index.tsx` now uses the full static
+  artwork for the selected skin as the native compositor fallback. The
+  animated DOM layer still supplies the normal effects and is hidden only
+  briefly when a renderer frame is late; movement assistance and the existing
+  idle/unfocused behavior remain enabled. No skin or feature was removed.
+- **Verification**: `pnpm exec prettier --write plugins/DMCursor/index.tsx`,
+  `git diff --check`, `pnpm test`, strict `pnpm overlay:vencord`, and
+  `pnpm verify:build` passed. The candidate was relaunched from the rebuilt
+  local overlay. The live CDP check found the full Chidori SVG in the native
+  cursor, the `dm-cursor` DOM layer at the latest pointer position, its
+  animated artwork present, and no renderer-stall guard active during the
+  normal foreground check.
+- **Evidence boundary**: this is source/build/runtime evidence only. Browser
+  automation's bundled Chrome was unavailable and synthetic frame probes were
+  previously distorted by visibility, focus, and automation scheduling, so it
+  is not a guarantee of subjective buttery-smooth motion on physical hardware.
+- **Current boundary**: the change remains uncommitted in
+  `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202` on
+  `codex/display-name-opt-20261202`. It was not pushed, deployed, or released;
+  unrelated dirty and untracked files were preserved.
+- **Diggy-owed test / best next action**: in the visible freshly relaunched
+  candidate, sweep rapidly left-to-right and in circles with DMCursor enabled.
+   If it still stutters, isolate the remaining renderer workload (starting with
+   background attachment/emoji polling) rather than changing pointer events
+   again. Keep this candidate local until that physical test is acceptable.
+
+## 2026-12-09 — candidate release gates and Playlistmaxxing proof
+
+- **Scope**: finish the candidate-only verification requested before any live
+  release: verify the rebuilt overlay, re-prove PlaylistmaxxingPresence and its
+  control transport, and take a fresh foreground performance sample.
+- **Artifact/build**: rebuilt the candidate overlay from the pinned Vencord
+  source commit `d086992fb674299a2fa05ac6432edc3a777389f3`. The staged
+  renderer includes `PlaylistmaxxingPresence`, `PlaylistmaxxingControls`, and
+  the MAXXER++ gold underlight/star styling. `pnpm verify:build` passed with
+  source fingerprint, staged hashes, plugin markers, startup-recovery checks,
+  native context-menu checks, image-preview checks, and viewed-user badge
+  isolation all green.
+- **Playlistmaxxing proof**: after reloading the running candidate, a
+  Playlistmaxxing-origin session accepted a synthetic playing track with a
+  valid HTTPS album-art URL. Discordmaxxer dispatched a type-2 Playlistmaxxing
+  activity containing title, artist/site state, artwork, timestamps, and the
+  `Open Playlistmaxxing` button. The synthetic activity was cleared back to
+  idle and the proof interceptor was removed. A separate control-session test
+  returned HTTP 202, delivered `next` to the event stream, and received it.
+  This proves the local candidate bridge/plugin path; the public website still
+  needs its isolated Broadcast-button patch published before public
+  end-to-end proof is possible.
+- **Performance**: fresh 30-second visible sample recorded 7 samples: average
+  6.07% one-core-relative CPU, peak 7.19%, and average 543.6 MB working set
+  (peak 544.1 MB). The immediately preceding candidate sample was 10.06%
+  average / 16.88% peak / 1345.9 MB, so this run is better on this machine;
+  different renderer state and workload mean it is not a universal guarantee.
+- **User acceptance / open polish**: Diggy accepted screenshare until a user
+  reports a regression; DMCursor, previews, text copy, badges, and settings
+  were reported working. Startup/splash was accepted for now despite the
+  simpler visual being less exciting, and the image thumbnail size plus an
+  intermittent message-card rendering glitch remain polish/watch items.
+- **Release state**: the Discordmaxxer candidate remains uncommitted and
+  unpublished in `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202`
+  on `codex/display-name-opt-20261202`. The canonical Discordmaxxer checkout
+  and dirty Playlistmaxxing checkout were not reset or overwritten. No commit,
+  push, deployment, or external announcement was performed.
+- **Diggy-owed gates / best next step**: optionally inspect the gold tier and
+  splash in the visible candidate, then explicitly approve a release. Before
+  public Playlistmaxxing end-to-end acceptance, merge/deploy the isolated
+  `C:\Users\Diggy\.codex\worktrees\playlistmaxxing-discord-presence`
+  `index.html` patch and verify the live Broadcast chooser. Keep the candidate
+  local until that approval; do not infer live status from these local proofs.
+
+## 2026-12-10 - Notification sound volume control and presence polish
+
+- **Scope**: added the existing Vencord `NotificationVolume` plugin to the
+  Discordmaxxer default-enabled plugin set. It provides a persistent 0-100%
+  slider at Discord Settings -> Plugins -> NotificationVolume -> settings cog
+  for notification and in-app sounds, without changing media, voice, or the
+  system master volume. No parallel audio path was introduced.
+- **Playlistmaxxing companion polish**: the candidate presence now resolves
+  public artwork through Discord's application-asset resolver before sending
+  Rich Presence, uses concise title/artist fields instead of repeating the
+  artist in every line, and keeps the last confirmed activity during a
+  transient transport reconnect. An explicit idle/stop still clears it.
+- **Verification**: `pnpm test` (lint plus type-check), `pnpm testTypes`, and
+  `git diff --check` passed. The normal overlay wrapper remains unsafe in this
+  checkout because `vencord-src/node_modules` is a junction into the canonical
+  checkout and lacks `@vencord/monaco-editor/package.json`; dependency repair
+  was stopped before mutating that shared tree. The already-isolated
+  `vencord-src-pinned` tree was used instead: the overlay build completed in
+  4.3 seconds, `pnpm verify:build` passed, and the staged renderer contains the
+  NotificationVolume setting and implementation markers.
+- **Current release boundary**: source and staged overlay artifacts exist only
+  in the dirty candidate worktree; the live Discordmaxxer build is unchanged.
+  The earlier public Playlistmaxxing website-route deployment remains a
+  separate release and was not republished in this task. The running dev
+  client points at the canonical checkout, so it was not reloaded from this
+  candidate.
+- **Best next step**: run the candidate through its normal local launcher (or
+  publish only after explicit approval), then test the notification slider and
+  a real Playlistmaxxing track before release.
+
+## 2026-12-11 - candidate widget isolation and image clipboard repair
+
+- **Scope**: investigate the report that a DMWidget playing/application card
+  occasionally takes over an ordinary Discord message, moves its avatar, and
+  break the message layout; also repair `Copy Image` when the pasted result is
+  empty. The attached screenshots were treated as runtime evidence, not as
+  instructions.
+- **Source changes**: `plugins/DMWidget/index.tsx` now recognizes Discord
+  message-owned attributes/classes before surface, card, application-id,
+  playing-card, ancestor, or skin application logic. Message nodes are
+  rejected at every discovery boundary and any stale widget marker on a
+  remounted message is cleared. This keeps semantic `article`/`listitem`
+  support for real cards without allowing message text such as a game name to
+  identify a widget.
+- **Clipboard change**: `src/main/ipc.ts` now normalizes transferred typed
+  array buffers, decodes the image, and writes an image-only native clipboard
+  entry. It no longer adds the CDN URL as a text/HTML flavor during `Copy
+  Image`, which could make paste targets choose text and appear empty. `Copy
+  Image Link` remains the URL action.
+- **Voice/Phoenix decision**: Discord Phoenix is an official Rust client
+  rewrite, not a Tournament Mode setting. Tournament Mode can reduce renderer
+  and background work but cannot give the Electron client Phoenix's process
+  footprint. Discordmaxxer still uses Discord's normal WebRTC voice path; the
+  optional RNNoise microphone filter is the extra CPU work and can be disabled
+  for an apples-to-apples unfiltered voice test. It is not a replacement voice
+  transport, and disabling it does not activate official native Krisp.
+- **Verification**: `pnpm test`, `pnpm overlay:vencord` from the isolated
+  `vencord-src-pinned` tree, `pnpm build:dev`, `node
+  overlay-scripts/verify-build.mjs`, and `git diff --check` passed. The
+  candidate was relaunched with the verified launcher from the rebuilt
+  `vencord-dist`; startup reached `renderer-ready`, CDP reported a complete
+  Discord document, the native `copyImage` bridge was present, and no widget
+  marker overlapped a message in the loaded view. This is build/runtime proof,
+  not proof of a real paste into every recipient or of a physical user's
+  visual repro being impossible.
+- **Current release boundary**: the fix remains an uncommitted, unpublished
+  candidate in `C:\Users\Diggy\projects\discordmaxxer-display-name-opt-20261202`
+  on `codex/display-name-opt-20261202`. No live build, tag, push, or external
+  message was changed. All unrelated dirty and untracked work was preserved.
+- **Diggy-owed test / best next action**: in the freshly running candidate,
+  open the conversation that showed the takeover, confirm the avatar remains
+  in the normal message position, then use an actual image's native context
+  menu `Copy Image` and paste it into this chat and Discord. If both pass, the
+  next action is a separately authorized release; if either fails, capture the
+  exact message/image surface and console/startup log before changing the
+  guard again.
+
+## 2026-12-11 - v0.7.166 release preparation
+
+- **Release decision**: Diggy authorized publishing the current candidate after
+  the real image-copy workflow passed and the previously accepted screenshare,
+  DMCursor, attachment preview, profile badge, settings, startup, and
+  Playlistmaxxing candidate checks remained green.
+- **Final polish included**: the MAXXER++ tier keeps its readable gold pulse and
+  ruby-red plus pulse, while the distracting underline and decorative star are
+  removed from `plugins/_dm-shared/VipCard.tsx`.
+- **Release boundary**: version `0.7.166` is the intended public release. Logs,
+  benchmarks, and local Vencord source trees remain intentionally untracked and
+  excluded. The release will be considered live only after the tag workflow
+  publishes its Windows assets and the updater/release metadata are verified.
+- **Remaining evidence boundary**: the recipient screenshare check covered the
+  tested call path, not every capture/audio/network combination. No external
+  announcement is authorized by this release request.

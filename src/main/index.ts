@@ -24,6 +24,7 @@ import { applyRemotelyDisabledPlugins, seedDiscordmaxxerDefaults } from "./disco
 import { createFirstLaunchTour } from "./firstLaunch";
 import { createWindows, mainWin } from "./mainWindow";
 import { registerMediaPermissionsHandler } from "./mediaPermissions";
+import { startPlaylistmaxxingBridge } from "./playlistmaxxingBridge";
 import { applyRemoteLaunchFlags, getRemotelyDisabledPlugins, refreshRemoteConfig } from "./remoteConfig";
 import { registerScreenShareHandler } from "./screenShare";
 import { Settings, State } from "./settings";
@@ -197,6 +198,11 @@ function init() {
         registerMediaPermissionsHandler();
 
         bootstrap();
+
+        // Optional loopback transport for Playlistmaxxing Rich Presence. It is
+        // intentionally started after bootstrap and never awaited: a blocked
+        // port or local security product must not hold Discord startup hostage.
+        startPlaylistmaxxingBridge();
 
         // Fetch the fresh resilience config and cache it for next launch.
         // Fire-and-forget, time-boxed, fail-open — never blocks startup.

@@ -474,6 +474,14 @@
     display: none !important;
 }
 
+/* Keep Discord's upload media shell visible when a theme collapses it. */
+form [data-list-id="attachments"] [role="listitem"] [class*="uploadContainer"] {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    position: relative !important;
+}
+
 /* The native list can be inserted a frame after the upload store changes. The
  * fallback card is rendered only while no visible native preview exists, so
  * this relationship selector closes that timing gap without affecting normal
