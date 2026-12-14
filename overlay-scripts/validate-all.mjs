@@ -95,7 +95,7 @@ async function phaseInventory(page) {
         const watch = [
             "TournamentMode", "CompactView", "MassDelete",
             "DMBadge", "DMHub", "DMTheme", "DMWelcome", "VideoBackground",
-            "BetterGifPicker",
+            "GifProviderSwitcher",
             "FakeNitro", "MessageLogger", "PinDMs", "VolumeBooster",
             "ClearURLs", "AlwaysTrust", "BetterFolders", "MentionAvatars",
             "NoReplyMention", "TextReplace", "ImageZoom", "TypingTweaks"

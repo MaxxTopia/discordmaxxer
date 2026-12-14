@@ -22,10 +22,14 @@ export function isPlaylistmaxxingPresenceActive(): boolean {
 }
 
 export function setPlaylistmaxxingPresenceActive(active: boolean): void {
-    if (coordinator.playlistActive === active) return;
+    const changed = coordinator.playlistActive !== active;
     coordinator.playlistActive = active;
+    // Re-apply the suspension even when the state did not change. Discord can
+    // replay a local activity during profile/store reconciliation; keeping the
+    // callback idempotent prevents that replay from taking the primary slot
+    // back from Playlistmaxxing while its player card is still visible.
     if (active) coordinator.suspendDMPresence?.();
-    else coordinator.restoreDMPresence?.();
+    else if (changed) coordinator.restoreDMPresence?.();
 }
 
 export function registerDMPresenceCoordinator(suspend: () => void, restore: () => void): () => void {

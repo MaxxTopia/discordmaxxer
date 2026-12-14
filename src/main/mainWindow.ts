@@ -73,6 +73,9 @@ const STARTUP_PREPARATION_TIMEOUT_MS = 20_000;
 const STARTUP_RENDERER_TIMEOUT_MS = 18_000;
 const STARTUP_PROBE_INTERVAL_MS = 250;
 const STARTUP_HEALTHY_PROBES_REQUIRED = 2;
+const SURFACE_HEALTHY_PROBES_REQUIRED = 2;
+const SURFACE_BLANK_PROBES_REQUIRED = 2;
+const RUNTIME_SURFACE_PROBE_INTERVAL_MS = 5_000;
 const MAX_STARTUP_NAVIGATION_RETRIES = 3;
 const MAX_STARTUP_TIMEOUT_RECOVERIES = 3;
 const STARTUP_TIMEOUT_RECOVERY_BASE_DELAY_MS = 1_000;
@@ -84,6 +87,7 @@ const RUNTIME_LIVENESS_INTERVAL_MS = 1_000;
 const RUNTIME_LIVENESS_GRACE_MS = 5_000;
 const RUNTIME_LIVENESS_FAILURE_THRESHOLD = 3;
 const retryDelay = 1000;
+const GPU_FALLBACK_ARGUMENT = "--dm-gpu-fallback";
 
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let startupWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
@@ -103,7 +107,10 @@ let postStartupRendererRecoveryAttempts = 0;
 let postStartupRendererRecoveryWindowStartedAt = 0;
 let postStartupRendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
 let runtimeLivenessTimer: ReturnType<typeof setInterval> | null = null;
+let runtimeSurfaceTimer: ReturnType<typeof setInterval> | null = null;
 let startupRendererSchedulingLogged = false;
+let automaticGpuFallbackTriggered = false;
+let automaticGpuFallbackConfirmed = false;
 
 function makeSettingsListenerHelpers<O extends object>(o: SettingsStore<O>) {
     const listeners = new Map<(data: any) => void, PropertyKey>();
@@ -606,6 +613,13 @@ function clearRuntimeLivenessWatch() {
     }
 }
 
+function clearRuntimeSurfaceWatch() {
+    if (runtimeSurfaceTimer !== null) {
+        clearInterval(runtimeSurfaceTimer);
+        runtimeSurfaceTimer = null;
+    }
+}
+
 function clearStartupWatch() {
     if (startupWatchdogTimer !== null) {
         clearTimeout(startupWatchdogTimer);
@@ -624,6 +638,7 @@ function clearStartupWatch() {
         startupTimeoutRecoveryTimer = null;
     }
     clearRuntimeLivenessWatch();
+    clearRuntimeSurfaceWatch();
 }
 
 function startupDiagnosticId() {
@@ -664,6 +679,13 @@ function markStartupReady(attempt: number) {
     }
 
     startupReady = true;
+    if (process.argv.includes(GPU_FALLBACK_ARGUMENT) && Settings.store.hardwareAcceleration !== false) {
+        if (!State.store.automaticHardwareAccelerationFallback) {
+            State.store.automaticHardwareAccelerationFallback = true;
+            recordStartupEvent("gpu-fallback-confirmed", { attempt });
+        }
+        automaticGpuFallbackConfirmed = true;
+    }
     restoreStartupRendererScheduling();
     startupRecoveryShown = false;
     if (
@@ -678,6 +700,7 @@ function markStartupReady(attempt: number) {
     recordStartupEvent("renderer-ready", { attempt, targetUrl: startupTargetUrl });
     closeStartupRecovery();
     startRuntimeLivenessWatch();
+    startRuntimeSurfaceWatch();
     AppEvents.emit("appLoaded");
 }
 
@@ -776,6 +799,190 @@ const RENDERER_HEALTH_PROBE = `(() => {
         openingShell: hasVisibleOpeningShell
     };
 })()`;
+
+type RendererSurfaceHealth = {
+    painted: boolean;
+    width: number;
+    height: number;
+    samples: number;
+    luminanceRange: number;
+    dominantRatio: number;
+    edgeRatio: number;
+};
+
+/**
+ * Inspect a small sample of Electron's actual native surface. DOM/layout
+ * health is not enough on Windows: a failed GPU compositor can leave a fully
+ * populated Discord tree while presenting one flat white/black frame.
+ */
+async function probeRendererSurface(): Promise<RendererSurfaceHealth> {
+    if (!mainWin || mainWin.isDestroyed()) {
+        return {
+            painted: false,
+            width: 0,
+            height: 0,
+            samples: 0,
+            luminanceRange: 0,
+            dominantRatio: 1,
+            edgeRatio: 0
+        };
+    }
+
+    const image = await mainWin.webContents.capturePage();
+    const { width, height } = image.getSize();
+    const bitmap = image.toBitmap();
+    const totalPixels = width * height;
+    if (width < 8 || height < 8 || totalPixels < 64 || bitmap.length < totalPixels * 4) {
+        return {
+            painted: false,
+            width,
+            height,
+            samples: 0,
+            luminanceRange: 0,
+            dominantRatio: 1,
+            edgeRatio: 0
+        };
+    }
+
+    const sampleStride = Math.max(1, Math.ceil(Math.sqrt(totalPixels / 4096)));
+    const buckets = new Map<number, number>();
+    let samples = 0;
+    let edgeComparisons = 0;
+    let edgeChanges = 0;
+    let minLuminance = 255;
+    let maxLuminance = 0;
+    let previousBucket: number | undefined;
+
+    for (let y = 0; y < height; y += sampleStride) {
+        for (let x = 0; x < width; x += sampleStride) {
+            const offset = (y * width + x) * 4;
+            // NativeImage.toBitmap() is BGRA on Windows. A luminance range and
+            // coarse color buckets are enough here; exact channel order is not.
+            const blue = bitmap[offset] ?? 0;
+            const green = bitmap[offset + 1] ?? 0;
+            const red = bitmap[offset + 2] ?? 0;
+            const alpha = bitmap[offset + 3] ?? 255;
+            const luminance = Math.round((red * 3 + green * 6 + blue) / 10);
+            const bucket =
+                (Math.min(15, Math.floor(red / 16)) << 12) |
+                (Math.min(15, Math.floor(green / 16)) << 8) |
+                (Math.min(15, Math.floor(blue / 16)) << 4) |
+                Math.min(15, Math.floor(alpha / 16));
+
+            samples += 1;
+            minLuminance = Math.min(minLuminance, luminance);
+            maxLuminance = Math.max(maxLuminance, luminance);
+            buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
+            if (previousBucket !== undefined) {
+                edgeComparisons += 1;
+                if (previousBucket !== bucket) edgeChanges += 1;
+            }
+            previousBucket = bucket;
+        }
+    }
+
+    const dominantCount = Math.max(...buckets.values());
+    const dominantRatio = samples > 0 ? dominantCount / samples : 1;
+    const edgeRatio = edgeComparisons > 0 ? edgeChanges / edgeComparisons : 0;
+    const luminanceRange = maxLuminance - minLuminance;
+    const nearUniform = luminanceRange <= 4 && dominantRatio >= 0.995 && edgeRatio <= 0.002;
+
+    return {
+        painted: samples >= 64 && !nearUniform,
+        width,
+        height,
+        samples,
+        luminanceRange,
+        dominantRatio,
+        edgeRatio
+    };
+}
+
+function canAttemptAutomaticGpuFallback() {
+    return (
+        Settings.store.hardwareAcceleration !== false &&
+        !process.argv.includes("--disable-gpu") &&
+        !process.argv.includes(GPU_FALLBACK_ARGUMENT) &&
+        !automaticGpuFallbackTriggered
+    );
+}
+
+function relaunchWithSoftwareRenderer(reason: string, surface: RendererSurfaceHealth) {
+    if (!canAttemptAutomaticGpuFallback() || isQuitting) return false;
+
+    automaticGpuFallbackTriggered = true;
+    clearStartupWatch();
+    recordStartupEvent("gpu-fallback-triggered", {
+        reason,
+        surface: {
+            width: surface.width,
+            height: surface.height,
+            samples: surface.samples,
+            luminanceRange: surface.luminanceRange,
+            dominantRatio: Number(surface.dominantRatio.toFixed(4)),
+            edgeRatio: Number(surface.edgeRatio.toFixed(4))
+        }
+    });
+
+    const args = process.argv
+        .slice(1)
+        .filter(argument => argument !== "--disable-gpu" && argument !== GPU_FALLBACK_ARGUMENT);
+    args.push("--disable-gpu", GPU_FALLBACK_ARGUMENT);
+    app.relaunch({ args });
+    app.exit(0);
+    return true;
+}
+
+function startRuntimeSurfaceWatch() {
+    clearRuntimeSurfaceWatch();
+    if (!mainWin || mainWin.isDestroyed()) return;
+    if (Settings.store.hardwareAcceleration === false || process.argv.includes("--disable-gpu")) return;
+
+    let probeInFlight = false;
+    let blankProbeCount = 0;
+    runtimeSurfaceTimer = setInterval(() => {
+        if (
+            isQuitting ||
+            !startupReady ||
+            startupRecoveryShown ||
+            !mainWin ||
+            mainWin.isDestroyed() ||
+            !mainWin.isVisible() ||
+            mainWin.isMinimized() ||
+            probeInFlight
+        ) {
+            return;
+        }
+
+        probeInFlight = true;
+        void probeRendererSurface()
+            .then(surface => {
+                if (surface.painted) {
+                    blankProbeCount = 0;
+                    return;
+                }
+
+                blankProbeCount += 1;
+                recordStartupEvent("renderer-surface-failure", {
+                    phase: "runtime",
+                    consecutiveFailures: blankProbeCount,
+                    width: surface.width,
+                    height: surface.height,
+                    luminanceRange: surface.luminanceRange,
+                    dominantRatio: Number(surface.dominantRatio.toFixed(4)),
+                    edgeRatio: Number(surface.edgeRatio.toFixed(4))
+                });
+                if (blankProbeCount >= SURFACE_BLANK_PROBES_REQUIRED) {
+                    clearRuntimeSurfaceWatch();
+                    relaunchWithSoftwareRenderer("runtime-surface-blank", surface);
+                }
+            })
+            .catch(error => recordStartupEvent("renderer-surface-probe-error", describeStartupError(error)))
+            .finally(() => {
+                probeInFlight = false;
+            });
+    }, RUNTIME_SURFACE_PROBE_INTERVAL_MS);
+}
 
 function startRuntimeLivenessWatch() {
     clearRuntimeLivenessWatch();

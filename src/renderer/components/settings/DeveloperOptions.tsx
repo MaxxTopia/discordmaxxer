@@ -120,7 +120,7 @@ function StreamHealthSection() {
         `Hardware acceleration:        ${s.hardwareAcceleration !== false ? "ON" : "OFF"}`,
         `Hardware video acceleration:  ${s.hardwareVideoAcceleration ? "ON" : "OFF"}`,
         `Stream quality:               ${q?.resolution ?? 720}p${q?.frameRate ?? 30}`,
-        `Windows Graphics Capture:     ${s.screenshareForceWgc ? "ON" : "OFF"}`,
+        `Windows Graphics Capture:     ${s.screenshareForceWgc === false ? "OFF (legacy opt-out)" : "ON (recommended default)"}`,
         liveLines,
         lastLines
     ].join("\n");

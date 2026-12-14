@@ -24,7 +24,7 @@ A standalone Discord-optimized client built on a forked plugin engine. Single do
 - **TournamentMode** (custom) — global hotkey lowers Discord's process priority, pauses costly background work, and disables rich-presence polling for low-input-delay competitive sessions. Its renderer frame-rate request is best-effort and may be ignored in normal windowed mode.
 - **CompactView** (custom) — hotkey to hide server list, channels, and member sidebar. Optional auto-hide on screenshare. For vertical-monitor users.
 - **MassDelete** (custom, opt-in) — bulk-delete your own messages with rate-limiting and ban-risk warnings.
-- **GIF picker upgrades** (custom) — opens favorites by default, search bar over favorites.
+- **GIF picker upgrades** — opens the real provider/search picker by default, focuses the search field, and keeps Discord's native Klipy provider as the safe default. The old Favorites-forcing behavior is migrated off existing Discordmaxxer-seeded installs.
 - **DiscordmaxxerBadge** (custom) — viral identity layer with supporter-unlock removal.
 - **Performance claims stay evidence-based** — Discordmaxxer does not promise a fixed RAM percentage. Tournament Mode is designed to reduce scheduling and background work; voice, screenshare, and real-device measurements remain the acceptance test.
 

@@ -58,10 +58,10 @@ const SettingsOptions: Record<string, Array<BooleanSetting | SettingsComponent>>
         },
         {
             key: "screenshareForceWgc",
-            title: "Use WGC for window and screen capture",
+            title: "Use WGC for window and screen capture (recommended)",
             description:
-                "Changes Discordmaxxer's Windows capture API. It cannot make Chrome keep rendering a covered window; use the Chrome setting above for that. Minimized source windows cannot be captured. WGC may reduce frame rate or affect share audio. Requires a full app restart.",
-            defaultValue: false,
+                "Uses Windows Graphics Capture, the reliable path for fullscreen games such as Fortnite. It cannot make Chrome keep rendering a covered window; minimized source windows cannot be captured. If a driver or older Electron build has a compatibility problem, turn this off to use the legacy capturer. Requires a full app restart.",
+            defaultValue: true,
             invisible: () => !isWindows
         },
         {

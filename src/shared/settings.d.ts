@@ -33,11 +33,13 @@ export interface Settings {
     splashBackground?: string;
     splashPixelated?: boolean;
 
-    // When true, force Chromium's Windows Graphics Capture path for WebRTC
-    // screenshare. It may capture a restored window while another app is on top,
-    // but minimized windows cannot be captured. WGC can lower capture FPS or
-    // interfere with system-loopback audio.
-    // Requires a full app restart.
+    // When true, use Chromium's Windows Graphics Capture path for WebRTC
+    // screenshare. This is the recommended default because it can capture
+    // exclusive-fullscreen games that the legacy capturer may present as blank.
+    // It may capture a restored window while another app is on top, but
+    // minimized windows cannot be captured. Set explicitly to false to opt out
+    // to the legacy capturer if a driver or older Electron build needs it.
+    // Requires a full app restart. An omitted value uses the WGC default.
     screenshareForceWgc?: boolean;
 
     // When ON, screenshare audio tries to capture only the selected Windows
@@ -96,4 +98,11 @@ export interface State {
 
     /** True only while the Chrome window-occlusion policy was created by Discordmaxxer. */
     chromeWindowOcclusionPolicyManaged?: boolean;
+
+    /**
+     * Set only after the startup compositor watchdog has proved that the
+     * software renderer is the reliable path on this machine. This is an
+     * internal recovery hint, not the user's hardware-acceleration setting.
+     */
+    automaticHardwareAccelerationFallback?: boolean;
 }

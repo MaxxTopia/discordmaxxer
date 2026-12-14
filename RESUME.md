@@ -1,5 +1,134 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-14 — fullscreen-game screenshare reliability candidate
+
+- **Scope**: fix the report that a fullscreen Fortnite application share
+  appeared live to the sender but would not load for a normal Discord viewer.
+- **Finding**: the candidate explicitly disabled Chromium's Windows Graphics
+  Capture (WGC) feature set unless `screenshareForceWgc` was manually enabled.
+  That left fullscreen games on the older GDI/BitBlt path, which can produce a
+  blank or viewer-timeout stream even though the sender UI says LIVE.
+- **Implemented**: WGC is now the default whenever the setting is omitted or
+  true; an explicit `false` remains a compatibility opt-out. Settings copy and
+  the developer health report explain the default, restart requirement, and
+  fallback. The existing normal loopback and native per-window audio fallbacks
+  are unchanged and remain availability-first.
+- **Verification**: `pnpm test` passed; `node --test packages/winaudio/test.js`
+  passed all four checks; the bounded loopback diagnostic delivered 199 audio
+  chunks but observed no signal from an idle `wmplayer.exe` session; `pnpm
+  build`, strict pinned Vencord overlay, and `node
+  overlay-scripts/verify-build.mjs` passed when pointed at
+  `vencord-src-pinned`.
+- **Release state**: version `0.7.167` is prepared locally with all existing
+  tracked candidate work preserved. It is not yet committed, pushed, tagged,
+  packaged by CI, or verified live at this checkpoint.
+- **Human proof owed**: after publication, launch the updated client, share the
+  actual fullscreen Fortnite application with audio, and have a normal Discord
+  recipient confirm video loads, motion continues, and game audio is audible.
+  Also test a windowed share and the Settings → Discordmaxxer WGC opt-out only
+  if a compatibility issue appears.
+- **Best next step**: review the intended tracked diff, commit and push the
+  maintenance release, push tag `v0.7.167`, verify GitHub assets/updater
+  metadata and the public Maxxtopia route, then hand Diggy the exact test
+  sequence.
+
+## 2026-12-12 — automatic end-of-track presence reconciliation
+
+- **Scope**: follow up on the report that Playlistmaxxing advanced to the next
+  song while Discordmaxxer's activity card stayed on the previous song.
+- **Finding**: the public route currently served the older broadcaster path:
+  it had the provider callback and an eight-second timer, but no authoritative
+  selected-track watcher. A missed provider callback could therefore leave the
+  loopback bridge on the old snapshot. The live HTML was checked directly and
+  did not contain `dmTrackWatchTimer` or `dmRefreshAfterTrackTransition`.
+- **Implemented locally**: in the isolated Playlistmaxxing worktree, the
+  broadcaster now watches the selected track identity (including provider and
+  metadata fallback), republishes immediately plus settling retries on a
+  transition, reconciles every four seconds, and uses ordinary ordered fetches
+  for live presence updates instead of Chromium unload-keepalive semantics.
+  The Discordmaxxer bridge/renderer ordering and stale-snapshot protections
+  remain in the candidate worktree.
+- **Verification**: `node tests/playback-regression.mjs` passes all 49
+  scenarios; the three inline scripts parse with `new Function`; and
+  `git diff --check` passes. The candidate bridge was separately smoke-tested
+  with a track, a changed track, and explicit idle; its revisions were
+  monotonic and the final idle was accepted.
+- **Release state**: Playlistmaxxing source was committed as `03db595` and
+  pushed to `origin/main`; Cloudflare Pages deployment `ebae7d53` completed.
+  The cache-busted custom route returned HTTP 200 with the watcher, track-watch,
+  and four-second reconciliation markers, and the real browser loaded the live
+  Playlistmaxxing app. The deployment-specific `pages.dev` URL is protected by
+  Cloudflare Access, so it is not suitable for unauthenticated content checks.
+- **Best next step**: use a populated user session and test an actual
+  end-of-track handoff through the open Discordmaxxer candidate and a
+  recipient-side activity card. The source/build/deploy gates are complete;
+  that playback/recipient observation remains the user-facing proof gate.
+
+## 2026-12-12 — ordered Playlistmaxxing transport and stale-track guard
+
+- **Scope**: fix the report that rapid `Next`/track changes could leave the
+  Discord activity on the previous song, then make the card disappear even
+  though the player was still active or fail to reconnect after that state.
+- **Finding**: the local bridge and renderer had no transport ordering marker.
+  A late response or SSE snapshot could therefore overwrite a newer track;
+  after an explicit bridge update, the legacy fallback could also resurrect an
+  older song instead of honoring the bridge's idle state.
+- **Implemented locally**: the bridge now stamps `/now-playing`, the initial
+  SSE frame, and every broadcast with a per-instance ID, monotonic revision,
+  and publication timestamp. Playlistmaxxing Controls and Presence reject
+  lower revisions and stale unversioned snapshots. Once the bridge has
+  reported a real track, its explicit idle state takes precedence over legacy
+  data, so an old song cannot return after disconnect or pause handling.
+- **Build gates**: `pnpm testTypes`, `git diff --check`, the isolated clean
+  pinned-Vencord overlay, `pnpm build`, and
+  `node overlay-scripts/verify-build.mjs` with the isolated source path pass.
+  The rebuilt renderer contains the bridge revision/instance fields and the
+  required Playlistmaxxing plugins. The full test command still has the
+  existing unrelated Prettier drift in the user's modified
+  `src/main/index.ts`; no unrelated file was reformatted.
+- **Runtime proof**: the verified candidate launched with build identity
+  `0.7.166-d2e12652af3c-22c400dd3ffd287f`, loaded the locally staged renderer,
+  reached `renderer-ready`, and opened the bridge on `127.0.0.1:47847`. Its
+  SSE smoke test emitted `idle` revision 7, Track A revision 8, Track B
+  revision 9, then `idle` revision 10; revisions were monotonic and the final
+  idle followed Track B.
+- **Release state**: candidate only. Nothing was committed, pushed, published,
+  or deployed, and the public Playlistmaxxing route was not changed. The
+  candidate is currently open from the verified build. Existing unrelated WIP,
+  launch logs, and the isolated pinned-source build worktree remain preserved.
+- **User test owed**: in the open candidate, connect Playlistmaxxing, start a
+  track, press `Next` twice quickly, pause and resume, and watch the account
+  activity/profile card. The expected result is the newest title and artwork,
+  no stale-title reversion, and no disappearance while the site/player remains
+  connected. A real recipient/device check is still required for Discord's
+  profile rendering.
+- **Best next step**: if that visual test passes, review the candidate diff and
+  explicitly authorize the release; only then run the normal package/publish
+  path and verify the public build.
+
+## 2026-12-12 - Playlistmaxxing activity source-line cleanup
+
+- **Scope**: remove the duplicated artist line in Discord's Playlistmaxxing
+  activity card and show `music.maxxtopia.com` as the lower source line.
+- **Finding**: `plugins/PlaylistmaxxingPresence/index.ts` was assigning the
+  artist to Discord activity `assets.large_text`; Discord renders that field
+  below the normal artist state, so the artist appeared twice.
+- **Implemented locally**: the activity mapper now assigns the stable
+  `SOURCE_LABEL` (`music.maxxtopia.com`) to `assets.large_text`. The title,
+  artist state, artwork, timestamps, and button behavior are unchanged.
+- **Verification**: `pnpm testTypes`, `git diff --check`, and a focused source
+  assertion pass. The full `pnpm test` command is currently blocked by an
+  unrelated Prettier error in the user's existing modified
+  `src/main/index.ts`. The strict overlay was not rebuilt because this
+  worktree has no accepted `vencord-src` checkout; its existing
+  `vencord-src-pinned` junction is not the path the release script accepts.
+- **Release state**: local candidate only; not committed, pushed, packaged,
+  published, or deployed. Existing WIP and generated launch logs remain
+  untouched.
+- **Best next step**: run the candidate's strict overlay from a clean pinned
+  Vencord checkout, relaunch, and confirm the activity card shows one artist
+  line followed by `music.maxxtopia.com` before considering release.
+
 ## 2026-12-11 — Playlistmaxxing presence end-of-track retention and skin switcher
 
 - **Scope**: fix the account-panel Playlistmaxxing presence card disappearing
@@ -7119,3 +7248,345 @@ Release/proof boundary:
   Next from the card, then close the music site and confirm the card clears.
   Open PlaylistmaxxingControls settings and switch between Silver Metallic and
   one shared skin. If those pass, authorize a separate publish request.
+
+## 2026-12-11 - Playlistmaxxing picker and album-art recovery candidate
+
+- **Scope**: address the attached runtime report that the account-panel skin
+  button looked empty, only cycled a few choices, and showed a broken cover-art
+  image. The screenshots were treated as evidence, not as instructions.
+- **Behavior changes**: the circle is now an explicit all-skins selector with
+  ten choices: Silver Metallic plus Prism Relay, Mothlight Reliquary, Cotton
+  Candy, Frosted Glass, Sanguine Court, Event Horizon, Void Bloom, Vesper Hunt,
+  and Solar Cathedral. It shows a visible local glyph, the selected state, and
+  each skin's accent/detail instead of depending on a remote logo image.
+- **Artwork hardening**: valid HTTPS track art is fetched through the existing
+  DMWidget native image bridge and converted to a data URI before it reaches the
+  renderer. Requests are coalesced and cached; while loading or when a provider
+  rejects the request, the card shows a local branded music fallback instead of
+  a browser broken-image icon. Stale async results are ignored when the track
+  changes.
+- **Repository/build state**: the source change is uncommitted in isolated
+  worktree `C:\Users\Diggy\.codex\worktrees\discordmaxxer-playlist-presence-fix-20261211`
+  on `codex/playlistmaxxing-presence-fix-20261211`. The canonical dirty
+  checkout was not touched. Existing candidate logs and pinned Vencord source
+  remain untracked and preserved.
+- **Verification**: `pnpm test`, strict pinned `pnpm overlay:vencord` with
+  `DM_SKIP_VENCORD_INSTALL=1` and `DISCORDMAXXER_VENCORD_SRC` set to
+  `vencord-src-pinned`, `node overlay-scripts/verify-build.mjs`, and the
+  candidate startup identity check passed. The rebuilt bundle is staged and the
+  local candidate was fully relaunched. The bridge is currently `kind: idle`
+  after that restart, so the visual card/menu proof still requires the music
+  page to reconnect and report a playing track.
+- **Release boundary / next action**: no commit, push, deployment, or external
+  message was made. Start or resume a song in Playlistmaxxing, open the circle,
+  confirm all ten skin options are visible, and confirm real cover art appears
+  without a broken icon. Then authorize a separate publish request if the UI
+  check passes.
+
+## 2026-12-13 - Playlistmaxxing presence skin cycling candidate
+
+- **Scope**: repair the top-right Playlistmaxxing presence skin control and add
+  two local-only player skins. The attached image was treated as visual
+  reference, not as instructions.
+- **Behavior changes**: a normal click now immediately cycles through all 12
+  available choices (Silver Metallic, the nine shared DMWidget skins, Rainbow
+  Flow, and Spectrum Pulse), wrapping back to the first choice. Right-click
+  still opens the explicit full picker. The selected choice is applied
+  optimistically so the card changes on the same click even if settings storage
+  is delayed.
+- **New skins**: Rainbow Flow is a slow, reduced-motion-safe aurora/conic aura
+  treatment. Spectrum Pulse is a dark cyan/purple EQ-style visualizer whose
+  seven bars are paced from confirmed playback progress. The bridge does not
+  expose raw audio samples, so Spectrum Pulse is not claimed to be true audio
+  amplitude analysis; it is a stable track/playhead-reactive proxy.
+- **Repository/build state**: source remains uncommitted in isolated worktree
+  `C:\Users\Diggy\.codex\worktrees\discordmaxxer-playlist-presence-fix-20261211`
+  on branch `codex/playlistmaxxing-presence-fix-20261211`. The canonical dirty
+  checkout was not touched. The public v0.7.166 build remains unchanged.
+- **Verification**: `pnpm test`, strict pinned `pnpm overlay:vencord` with
+  `DM_SKIP_VENCORD_INSTALL=1` and `DISCORDMAXXER_VENCORD_SRC` set to
+  `vencord-src-pinned`, `node overlay-scripts/verify-build.mjs` with the pinned
+  source, and `git diff --check` passed. The verified candidate was relaunched
+  from the worktree; its launch log reported the staged Vencord bundle as
+  `MATCH`, the bridge listening on `127.0.0.1:47847`, and the Discord Friends
+  UI visibly loaded.
+- **Diggy-owed test**: on the open candidate, start or resume a song, click the
+  circle once and repeatedly (including past the end of the list), verify the
+  card changes every time, use right-click to inspect the full picker, observe
+  Rainbow Flow, and observe Spectrum Pulse while playing and paused. Confirm
+  shared skins still render and track art remains valid.
+- **Release boundary / best next step**: no commit, push, deployment, or
+  external message was made. If the candidate UI passes, authorize a separate
+  commit/push/public-release request. If true audio-reactive bars are required,
+  add an explicit audio-analysis pipeline rather than inferring amplitude from
+  the playhead.
+
+## 2026-12-13 - Playlistmaxxing presence card mount/layout proof
+
+- **Scope**: investigate the attached report that the player sometimes moved
+  to the far left and expanded wider than the compact account-panel card. The
+  screenshot was treated as runtime evidence, not as instructions.
+- **Root cause**: `PlaylistmaxxingControls` returned early whenever its card
+  was still connected, even when Discord had replaced the account-panel
+  subtree. Its fallback mount also had `width: 100%` without a compact cap, so
+  the stale card could inherit the full panel width.
+- **Behavior changes**: the card now verifies that it is attached to the
+  current account-panel/Spotify-slot target and rehomes itself after Discord
+  remounts that target. The root is capped at 360px and right-aligned within
+  its mount, with flex shrinking and min-width protection for narrow layouts.
+- **Verification**: `pnpm test`, strict pinned `pnpm overlay:vencord` with
+  `DM_SKIP_VENCORD_INSTALL=1` and `DISCORDMAXXER_VENCORD_SRC` set to
+  `vencord-src-pinned`, `node overlay-scripts/verify-build.mjs` with the pinned
+  source, and `git diff --check` passed. The candidate was fully relaunched
+  from the isolated worktree with remote inspection enabled. The live DOM
+  found `#dm-playlistmaxxing-controls` in the account panel at 360px wide and
+  143px high after the bridge was active.
+- **Visual proof**: real candidate captures for the two Playlistmaxxing-only
+  skins are saved outside the repository at
+  `E:\discordmaxxer-playlistmaxxing-rainbow-flow.png` and
+  `E:\discordmaxxer-playlistmaxxing-spectrum-pulse.png`. They show the
+  compact card, valid track art, Rainbow Flow aura, and Spectrum Pulse bars.
+- **Release boundary / Diggy review**: this is candidate-only. No commit, push,
+  deployment, announcement, or public data write was made. Review the two
+  captures and the card placement on the open candidate; authorize a separate
+  release request only after the visual result is accepted.
+
+## 2026-12-13 - Playlistmaxxing presence skin visual rework candidate
+
+- **Scope**: respond to the review that Spectrum Pulse looked unfinished and
+  that the promised rainbow lava-lamp skin was not visible in the provided
+  screenshot. The screenshot was treated as visual feedback, not as source
+  instructions.
+- **Visual changes**: Rainbow Flow now uses four tighter, independently
+  moving saturated liquid blobs with a slow glossy pass and dark glass
+  contrast; it is no longer only a faint aurora/conic wash. Spectrum Pulse
+  removes the full-card vertical grid and now uses a compact framed analyzer
+  dock with a baseline, gold/cyan/lilac bars, restrained diagonal sheen, and
+  stronger studio-card hierarchy. Metadata now describes the skins accurately.
+- **Runtime proof**: the open candidate was rebuilt and refreshed through the
+  local remote-debug surface. The DOM reported `rainbowFlow` and
+  `spectrumPulse` when each option was selected; the picker still exposed 12
+  choices. Fresh captures are saved outside the repository at
+  `E:\discordmaxxer-playlistmaxxing-rainbow-flow-final.png` and
+  `E:\discordmaxxer-playlistmaxxing-spectrum-pulse-final.png`.
+- **Verification**: `pnpm test` passed before the CSS-only refinement; the
+  final pinned `pnpm overlay:vencord` build, `node overlay-scripts/verify-build.mjs`,
+  and `git diff --check` passed. The candidate build is structurally verified;
+  the screenshots were captured with normal motion emulation so the animation
+  treatment could be inspected. Reduced-motion behavior remains disabled by
+  the existing accessibility media query.
+- **Release boundary / next action**: source and staged Vencord output remain
+  uncommitted in the isolated candidate worktree. The public v0.7.166 build,
+  canonical dirty checkout, and external services were not changed. Diggy's
+  next test is visual approval of both skins on the open candidate; publish
+  only after that approval.
+
+## 2026-12-13 - Rainbow Flow orbit and compact geometry follow-up
+
+- **Scope**: candidate-only repair for the attached Rainbow Flow review. The
+  images were treated as visual references, not as instructions.
+- **Source change**: `plugins/PlaylistmaxxingControls/index.ts` now places the
+  four liquid color fields inside the card, increases their contrast, and
+  animates the pseudo-layer through a complete 360-degree orbit with a slow
+  glossy pass. The existing reduced-motion media query remains in force.
+- **Runtime proof**: after a full candidate relaunch, the visible card stayed
+  at 360px by 143px, matching the compact reference dimensions. With normal
+  motion emulated, the live DOM reported `22s linear infinite
+  dm-pm-lava-orbit`; the captured transforms changed from the initial matrix to
+  a later rotated matrix while the skin remained `rainbowFlow`.
+- **Evidence**: card-only frames are saved outside the repository at
+  `E:\discordmaxxer-rainbow-orbit-card-a.png` and
+  `E:\discordmaxxer-rainbow-orbit-card-b.png`.
+- **Verification**: the final pinned `pnpm overlay:vencord` build,
+  `node overlay-scripts/verify-build.mjs` with the pinned source, and
+  `git diff --check` passed. Earlier in this candidate phase, `pnpm test` also
+  passed. The candidate was relaunched from the isolated worktree; the
+  canonical dirty checkout and public deployment were not touched.
+- **User test / release boundary**: Diggy should confirm the orbit looks good
+  in the candidate with Discord reduced motion disabled if animation is desired.
+  No commit, push, deployment, announcement, or public data write was made;
+  release remains a separate authorized step after visual approval.
+
+## 2026-12-14 - Playlistmaxxing card left-edge alignment follow-up
+
+- **Scope**: candidate-only correction for the attached screenshot showing a
+  blank strip on the left of the Playlistmaxxing card. The screenshot was
+  treated as visual feedback, not as source instructions.
+- **Root cause**: the 360px card was inside a 412px account-panel row with
+  `margin-inline: auto 0`, which right-aligned it and left about 52px empty on
+  the left. The card itself was not clipped.
+- **Source change**: `plugins/PlaylistmaxxingControls/index.ts` now uses
+  `margin-inline: 0 auto`, left-anchoring the existing 360px by 143px card
+  without changing its skin, animation, artwork, or controls.
+- **Verification**: the candidate was rebuilt with the pinned Vencord source,
+  `node overlay-scripts/verify-build.mjs` passed, and `git diff --check`
+  passed. After a full candidate relaunch, the live DOM measured the card at
+  approximately x=9 inside the account panel, width 360px and height 143px;
+  the unused space is now on the right.
+- **Release boundary / Diggy test**: candidate remains open and public v0.7.166
+  is unchanged. Diggy should visually confirm the left alignment and Rainbow
+  Flow appearance before any separate commit, push, or deployment request.
+
+## 2026-12-14 - Playlistmaxxing card full-row sizing follow-up
+
+- **Scope**: candidate-only correction after the left-alignment change moved
+  the unused panel space from the left side to the right side. The screenshot
+  was treated as visual feedback, not as source instructions.
+- **Root cause**: the card retained a 360px maximum inside a roughly 412px
+  account-panel row. Left alignment fixed the first gap but necessarily left
+  the remaining width unused on the right.
+- **Source change**: `plugins/PlaylistmaxxingControls/index.ts` now allows the
+  card to fill its mount row (`max-width: none`, `flex: 1 1 auto`, and no
+  horizontal margin) while preserving the existing height, skin, artwork,
+  animation, and controls.
+- **Verification**: the candidate was rebuilt with pinned Vencord output,
+  `node overlay-scripts/verify-build.mjs` passed, and `git diff --check`
+  passed. After a full candidate relaunch, the live DOM measured the card at
+  approximately x=9, width 411px, and height 143px inside the 413px panel;
+  both horizontal edges now line up with the account-panel content area.
+- **Release boundary / Diggy test**: candidate remains open and public v0.7.166
+  is unchanged. Diggy should confirm the full-width card and Rainbow Flow
+  appearance before any separate commit, push, or deployment request.
+
+## 2026-12-14 - Playlistmaxxing skin orb anchoring fix
+
+- **Scope**: candidate-only repair for the attached screenshot where the
+  top-right skin-switcher orb appeared on the left on some skins. The image
+  was treated as visual feedback, not as source instructions.
+- **Root cause**: Rainbow Flow and Spectrum Pulse used a broad direct-child
+  layering rule that set `position: relative` on every child, overriding the
+  orb button's intended absolute top-right positioning. It therefore entered
+  normal document flow and moved to the left.
+- **Source change**: the layering rule now excludes the skin button and skin
+  menu. The button keeps `position: absolute`, `top: 6px`, `right: 7px`, and
+  z-index 10; the menu keeps its own absolute positioning and z-index 30.
+- **Verification**: the pinned candidate was rebuilt and relaunched. Live DOM
+  inspection reported the orb button as absolute at the card's top-right
+  (approximately x=389 to x=412 inside the 411px card). The structural build
+  verifier and `git diff --check` both passed.
+- **Release boundary / Diggy test**: candidate remains open and public v0.7.166
+  is unchanged. Test the orb across Rainbow Flow, Spectrum Pulse, and another
+  skin; no commit, push, deployment, or public data write was made.
+
+## 2026-12-14 - Playlistmaxxing presence volume slider
+
+- **Scope**: candidate-only addition requested by Diggy: a volume control on
+  the Playlistmaxxing presence card inside Discordmaxxer.
+- **Source changes**: `plugins/PlaylistmaxxingControls/index.ts` now renders a
+  labelled 0-100 range slider with debounced, authenticated control requests,
+  optimistic feedback, and snapshot reconciliation. `src/main/playlistmaxxingBridge.ts`
+  carries the clamped volume in snapshots and forwards flat `volume` commands
+  over SSE. The dedicated Playlistmaxxing `index.html` applies those commands
+  through its existing player volume path and publishes the real effective
+  volume in presence snapshots, including mute as 0.
+- **Verification**: Playlistmaxxing syntax and 49 playback-regression scenarios
+  passed; candidate `pnpm testTypes` and `pnpm lint` passed; the pinned overlay
+  build and `node overlay-scripts/verify-build.mjs` passed. A live candidate DOM
+  test dragged the real Discordmaxxer card slider to 37% and observed the
+  website-side SSE consumer receive `{ command: "volume", volume: 37 }`.
+- **Release state**: candidate is rebuilt and open from this isolated worktree;
+  public Discordmaxxer v0.7.166 is unchanged. The Playlistmaxxing website
+  source contains the matching receiver but that website change is not yet
+  deployed. No commit, push, or publication was made for this feature.
+- **User-owed test / limitation**: with a real song playing on
+  `music.maxxtopia.com`, drag the card slider through 0%, a middle value, and
+  100%; confirm the actual player volume changes, mute/restores correctly, and
+  survives a track change/reconnect. The automated browser proof validated the
+  Discord card and bridge event, not physical audio output.
+- **Best next move**: review the live-player behavior in the open candidate;
+  if accepted, explicitly authorize the separate website deployment and any
+  Discordmaxxer release publication.
+
+## 2026-12-14 - Playlistmaxxing volume slider compact layout
+
+- **Scope**: candidate-only visual refinement requested by Diggy: make the
+  volume control smaller and place it directly under the `0:00 / 2:36`
+  timing text.
+- **Source change**: `plugins/PlaylistmaxxingControls/index.ts` now groups
+  the timing and volume control in a left metadata column. The visible range
+  track itself is an 82px compact control directly under the timing text;
+  the percentage remains available through the control title and accessible
+  value while the `music.maxxtopia.com` label stays aligned on the right.
+- **Verification**: candidate `pnpm testTypes`, strict pinned
+  `pnpm overlay:vencord`, `node overlay-scripts/verify-build.mjs` with
+  `DISCORDMAXXER_VENCORD_SRC` pointing at `vencord-src-pinned`, and
+  `git diff --check` passed. The isolated candidate was relaunched cleanly,
+  owns `127.0.0.1:47847`, and reached `renderer-ready` on its first
+  navigation attempt. Runtime DOM inspection measured the timing column and
+  range track at 82px wide and 10px high.
+- **Release state**: source and staged Vencord output remain uncommitted in
+  the isolated candidate worktree. Public Discordmaxxer v0.7.166 and the
+  public Playlistmaxxing route are unchanged; no commit, push, deployment,
+  announcement, or public data write was made.
+- **Diggy test**: with a live song/presence card open, confirm the compact
+  slider sits under the timing row, does not widen the card, and still
+  changes player volume at 0%, a middle value, and 100%. The automated proof
+  covers the bridge event, not physical speaker output.
+
+## 2026-12-14 - Playlistmaxxing spectrum baseline removal
+
+- **Scope**: candidate-only visual cleanup requested by Diggy for the
+  Playlistmaxxing Spectrum Pulse skin. The attached screenshot was treated as
+  visual feedback, not as source instructions.
+- **Source change**: `plugins/PlaylistmaxxingControls/index.ts` now removes the
+  spectrum container's bottom border, background wash, glow, and pseudo-element
+  baseline. The seven animated EQ bars, their height interpolation, glow, and
+  reduced-motion behavior are unchanged.
+- **Verification**: `pnpm test` passed; the pinned `pnpm overlay:vencord`
+  build completed with zero rebrand warnings; `node
+  overlay-scripts/verify-build.mjs` passed; and `git diff --check` passed.
+  The staged renderer bundle was rebuilt at approximately 1,958 KB.
+- **Release state / user test**: the isolated candidate is running from this
+  worktree with the rebuilt renderer staged; its current renderer needs a
+  Ctrl+R refresh to load the new CSS. Public Discordmaxxer v0.7.166 is
+  unchanged. Select Spectrum Pulse and confirm only the bars remain. No
+  commit, push, deployment, or public data write was made.
+
+## 2026-12-14 - GIF search defaults and provider picker
+
+- **Scope**: candidate-only GIF-picker repair requested by Diggy. The old
+  Favorites auto-opener was treated as a separate regression from the desired
+  searchable GIF experience.
+- **Source changes**: `src/main/discordmaxxerDefaults.ts` now seeds
+  `GifProviderSwitcher` instead of `BetterGifPicker`, with the native Discord
+  Klipy provider selected by default. Existing installs that were seeded with
+  the old Favorites plugin receive a one-time migration disabling that legacy
+  default; the old entry remains available for an explicit manual opt-in.
+  `overlay-scripts/validate-all.mjs` and `overlay-scripts/cdp-inspect.mjs`
+  now watch the real provider/search plugin, and the README describes the new
+  behavior.
+- **Why Klipy is the default**: the current Vencord provider switcher has
+  direct legacy Tenor/GIPHY adapters with client-side/shared API credentials.
+  Those are not a safe public default. A Maxxtopia-owned provider relay with
+  an approved key/terms is still a separate follow-up; no unverified endpoint
+  was invented or deployed here.
+- **Verification**: `pnpm test` passed; the strict pinned overlay build passed
+  using `DISCORDMAXXER_VENCORD_SRC=vencord-src-pinned`; and
+  `node overlay-scripts/verify-build.mjs` passed with the same pinned-source
+  environment. The first verifier attempt without that environment correctly
+  failed closed because `vencord-src` was absent.
+- **Release state / user test**: the isolated candidate worktree contains the
+  uncommitted GIF-default change plus pre-existing WIP and rebuilt staged
+  overlay. Public Discordmaxxer v0.7.166 is unchanged; no commit, push,
+  deployment, or external message was made. Diggy's test should confirm the
+  GIF button opens the searchable picker, the search field is usable, and the
+  provider selector starts on Klipy instead of Favorites.
+- **Best next move**: run the candidate and test the picker visually. If a
+  broader Tenor/GIPHY catalog is still required, first provision and verify a
+  Maxxtopia-owned relay, then add it as a separately tested provider.
+
+## 2026-12-14 - GIF picker candidate runtime proof
+
+- **Runtime proof**: after the corrected default seeding and a candidate
+  restart, the isolated Discordmaxxer renderer opened the real DM GIF picker.
+  It showed the `GIFs` surface, `Klipy` as the provider, a `Search Klipy`
+  searchbox, and loaded remote GIF result thumbnails after a read-only `cat`
+  search. No GIF was selected or sent.
+- **Local profile note**: this candidate profile had been created during the
+  earlier migration attempt, so `GifProviderSwitcher` required the normal
+  settings restart and was enabled through the candidate Plugins UI for this
+  runtime check. The source migration now seeds new/default installs enabled;
+  the candidate settings showed the legacy `BetterGifPicker` disabled.
+- **Release state**: public Discordmaxxer v0.7.166 remains unchanged. The GIF
+  change is still uncommitted and unpublished, pending Diggy's visual and
+  insertion test.

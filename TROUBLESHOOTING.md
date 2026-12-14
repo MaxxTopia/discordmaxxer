@@ -129,6 +129,24 @@ needs a code fix, but detection, recovery, and alerting are automated.
 - **Graceful fallbacks:** winaudio→system loopback, RNNoise mic→raw mic, zstd
   disabled, screenshare quality cap. A failed feature degrades, never crashes.
 
+## Screenshare: fullscreen games show blank or never load
+
+On Windows, Discordmaxxer now defaults to Chromium's Windows Graphics Capture
+(WGC) backend. The older GDI/BitBlt path can advertise a live share while a
+fullscreen game such as Fortnite produces no usable frames for the recipient.
+WGC is selected before Electron creates its windows, so a complete app restart
+is required after changing the setting.
+
+- **Default:** `screenshareForceWgc` omitted or `true` → WGC.
+- **Compatibility opt-out:** set `screenshareForceWgc` to `false` in
+  Discordmaxxer Settings → Discordmaxxer → Screenshare, then fully restart.
+- **Audio:** the normal Windows loopback track remains the first fallback; the
+  optional per-window/native audio path may replace it only after it is ready.
+  A native-audio failure must not turn a working video share into a blank or
+  viewer-timeout stream.
+- **Limits:** WGC cannot capture a minimized source window, and a real friend
+  watching the share is still the final proof for video/audio delivery.
+
 **CI gates (a bad build can't publish):**
 - **Strict rebrand** — `release.yml` runs the overlay with `DM_STRICT_REBRAND=1`,
   so `rebrand-vencord.mjs` FAILS the release if any rebrand patch went stale

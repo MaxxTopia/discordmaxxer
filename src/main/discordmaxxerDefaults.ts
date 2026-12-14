@@ -50,7 +50,9 @@ const PLUGINS_DEFAULT_ON: string[] = [
     "ThemeAttributes",
     "WebKeybinds",
     "WebScreenShareFixes",
-    "BetterGifPicker",
+    // Use Vencord's real provider/search picker. BetterGifPicker only forced
+    // the Favorites tab and made GIF search feel broken for new installs.
+    "GifProviderSwitcher",
     "NotificationVolume", // separate 0–100% control for Discord notification/in-app sounds
     // Privacy / telemetry kill
     "NoTrack", // disables /science + /tracking analytics endpoints
@@ -88,6 +90,21 @@ const PLUGINS_DEFAULT_ON: string[] = [
     "PlaylistmaxxingControls" // Spotify-like account-panel controls via the optional local bridge
 ];
 
+// Plugin settings are stored alongside `enabled` in Vencord's settings.json.
+// Klipy is the native Discord-backed provider and does not require us to ship
+// a third-party API key to every Discordmaxxer user. Users can still change
+// providers from the plugin settings if they have an approved provider setup.
+const PLUGIN_SETTINGS_DEFAULTS: Record<string, Record<string, unknown>> = {
+    GifProviderSwitcher: { provider: "klipy" }
+};
+
+function seededPluginDefaults(name: string): Record<string, unknown> {
+    return {
+        enabled: true,
+        ...(PLUGIN_SETTINGS_DEFAULTS[name] ?? {})
+    };
+}
+
 const VENCORD_DEFAULTS = {
     // Vencord's own auto-updater is OFF by default in Discordmaxxer because
     // it pulls fresh upstream Vencord source which silently undoes our
@@ -108,7 +125,7 @@ const VENCORD_DEFAULTS = {
     macosVibrancyStyle: null,
     disableMinSize: false,
     winNativeTitleBar: false,
-    plugins: Object.fromEntries(PLUGINS_DEFAULT_ON.map(name => [name, { enabled: true }]))
+    plugins: Object.fromEntries(PLUGINS_DEFAULT_ON.map(name => [name, seededPluginDefaults(name)]))
 };
 
 // Tracks plugins WE force-disabled via the remote kill-switch, remembering each
@@ -184,6 +201,12 @@ function readSettingsSafe(): Record<string, any> | null {
 // off". Once a plugin is in this list, we never touch its enabled state again.
 const SEEDED_KEY = "discordmaxxerSeededPlugins";
 
+// Older Discordmaxxer releases seeded BetterGifPicker, whose only behavior
+// was forcing Favorites open. Migrate that old Discordmaxxer default off once
+// so existing installs get the new search-first experience too. The marker
+// prevents us from touching a user's later choice on every launch.
+const LEGACY_GIF_DEFAULT_MIGRATION_KEY = "discordmaxxerGifSearchDefaultsMigrated_v1";
+
 export function seedDiscordmaxxerDefaults() {
     const existing = readSettingsSafe();
 
@@ -209,9 +232,25 @@ export function seedDiscordmaxxerDefaults() {
     let added = 0;
     for (const name of PLUGINS_DEFAULT_ON) {
         if (seeded.includes(name)) continue; // user has had the chance — leave alone
-        plugins[name] = { ...(plugins[name] ?? {}), enabled: true };
+        // This plugin has not been seeded yet, so it has not been presented
+        // as a Discordmaxxer default. Enable it now, while preserving any
+        // provider value already present in the settings file.
+        plugins[name] = { ...seededPluginDefaults(name), ...(plugins[name] ?? {}), enabled: true };
         seeded.push(name);
         added++;
+    }
+
+    let legacyGifChanged = false;
+    if (!existing[LEGACY_GIF_DEFAULT_MIGRATION_KEY]) {
+        // BetterGifPicker was one of our own seeded defaults in the previous
+        // release. Disable that legacy default once, while leaving the entry
+        // intact so the user can still re-enable it manually if desired.
+        if (seeded.includes("BetterGifPicker") && plugins.BetterGifPicker?.enabled !== false) {
+            plugins.BetterGifPicker = { ...(plugins.BetterGifPicker ?? {}), enabled: false };
+            legacyGifChanged = true;
+        }
+        existing[LEGACY_GIF_DEFAULT_MIGRATION_KEY] = true;
+        legacyGifChanged = true;
     }
 
     // Forced overrides that ALWAYS reapply on launch (not respected as user
@@ -231,13 +270,17 @@ export function seedDiscordmaxxerDefaults() {
         existing[FORCED_OFF_FLAG] = true;
     }
 
-    if (added === 0 && !forcedChanged) return;
+    if (added === 0 && !forcedChanged && !legacyGifChanged) return;
 
     existing.plugins = plugins;
     existing[SEEDED_KEY] = seeded;
     try {
         writeFileSync(VENCORD_SETTINGS_FILE, JSON.stringify(existing, null, 4));
-        console.log(`[Discordmaxxer] Applied ${added} new default(s); future user toggles will be respected.`);
+        console.log(
+            `[Discordmaxxer] Applied ${added} new default(s)` +
+                `${legacyGifChanged ? "; migrated GIF picker defaults" : ""}` +
+                "; future user toggles will be respected."
+        );
     } catch (e) {
         console.error("[Discordmaxxer] Failed to update Vencord settings.json:", e);
     }

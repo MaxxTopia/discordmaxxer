@@ -46,6 +46,9 @@ let current: Song | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 const eventSources = new Map<string, EventSource>();
 const transportSongs = new Map<string, Song | null>();
+const transportRevisions = new Map<string, number>();
+const transportInstances = new Map<string, string>();
+let bridgeHasReportedTrack = false;
 let refreshGeneration = 0;
 let transportOfflineFailures = 0;
 let lastActivityJson = "";
@@ -74,9 +77,16 @@ const settings = definePluginSettings({
     }
 });
 
-function setActivity(activity: any | null) {
+function setActivity(activity: any | null, force = false) {
+    if (activity) {
+        // Keep Discordmaxxer's generic activity out of the primary slot before
+        // publishing the track. This is intentionally repeated on the poll
+        // heartbeat so a Discord store replay cannot leave the two cards in a
+        // misleading order while the account-panel player is visible.
+        setPlaylistmaxxingPresenceActive(true);
+    }
     const nextActivityJson = activity ? JSON.stringify(activity) : "null";
-    if (nextActivityJson === lastActivityJson) return;
+    if (!force && nextActivityJson === lastActivityJson) return;
     lastActivityJson = nextActivityJson;
     FluxDispatcher.dispatch({ type: "LOCAL_ACTIVITY_UPDATE", activity, socketId: SOCKET_ID });
 }
@@ -91,6 +101,27 @@ function syncActivityPriority() {
 function cleanText(value: unknown): string | undefined {
     const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
     return text || undefined;
+}
+
+function revisionOf(value: any): number | undefined {
+    const revision = typeof value?.revision === "number" ? value.revision : Number(value?.revision);
+    return Number.isSafeInteger(revision) && revision >= 0 ? revision : undefined;
+}
+
+function acceptTransportSnapshot(value: any, transportKey: string): boolean {
+    const instance = cleanText(value?.instance_id);
+    const revision = revisionOf(value);
+    if (!instance && transportRevisions.has(transportKey)) return false;
+    if (instance) {
+        const previousInstance = transportInstances.get(transportKey);
+        if (previousInstance && previousInstance !== instance) transportRevisions.delete(transportKey);
+        transportInstances.set(transportKey, instance);
+    }
+    if (revision === undefined) return true;
+    const previousRevision = transportRevisions.get(transportKey);
+    if (previousRevision !== undefined && revision < previousRevision) return false;
+    transportRevisions.set(transportKey, revision);
+    return true;
 }
 
 async function resolveAssetId(url: string): Promise<string | undefined> {
@@ -140,9 +171,9 @@ async function buildActivity(): Promise<any | null> {
     }
     if (resolvedLargeImage) {
         assets.large_image = resolvedLargeImage;
-        // Keep the artwork tooltip useful without repeating the complete title
-        // and artist that Discord already displays in details/state.
-        assets.large_text = artist || "Playlistmaxxing artwork";
+        // Discord renders large_text as the lower source line in the activity
+        // card. Keep it stable and branded instead of repeating the artist.
+        assets.large_text = SOURCE_LABEL;
     }
 
     let timestamps: { start: number; end?: number } | undefined;
@@ -173,12 +204,12 @@ async function buildActivity(): Promise<any | null> {
     };
 }
 
-async function refresh() {
+async function refresh(force = false) {
     const generation = ++refreshGeneration;
     try {
         syncActivityPriority();
         const activity = await buildActivity();
-        if (generation === refreshGeneration) setActivity(activity);
+        if (generation === refreshGeneration) setActivity(activity, force);
     } catch { /* ignore */ }
 }
 
@@ -190,6 +221,9 @@ function selectCurrentSong(): Song | null {
     // including a paused track. This prevents a stale legacy snapshot from
     // resurrecting an old song after the site explicitly pauses or idles.
     if (bridge) return bridge;
+    if (bridge === null && bridgeHasReportedTrack) {
+        return null;
+    }
     if (bridge === null) {
         // Older website builds may still be connected to the legacy hub. Keep
         // that compatibility path only while it is genuinely playing (or the
@@ -212,12 +246,14 @@ function refreshSelectedSong() {
 
 function applyNowPlaying(d: any, transportKey: string) {
     if (!d || d.t !== "nowplaying") return;
+    if (!acceptTransportSnapshot(d, transportKey)) return;
     if (d.kind === "idle") {
         transportSongs.set(transportKey, null);
         refreshSelectedSong();
         return;
     }
     if (d.kind !== "track") return;
+    if (transportKey === "bridge") bridgeHasReportedTrack = true;
     transportSongs.set(transportKey, {
         title: d.title,
         artist: d.artist,
@@ -257,6 +293,10 @@ async function syncSnapshot() {
     }));
     if (results.some(Boolean)) {
         transportOfflineFailures = 0;
+        // Reassert the current activity on the same cadence as the bridge
+        // snapshot. This repairs a Discord-local activity replay without
+        // waiting for the next song or settings change.
+        if (current) void refresh(true);
         return;
     }
     transportOfflineFailures++;
@@ -342,6 +382,9 @@ export default definePlugin({
         pollTimer = null;
         disconnect();
         transportSongs.clear();
+        transportRevisions.clear();
+        transportInstances.clear();
+        bridgeHasReportedTrack = false;
         current = null;
         setPlaylistmaxxingPresenceActive(false);
         setActivity(null);

@@ -46,6 +46,12 @@ const isLinux = process.platform === "linux";
 
 export let enableHardwareAcceleration = true;
 
+const GPU_FALLBACK_ARGUMENT = "--dm-gpu-fallback";
+
+function shouldUseAutomaticSoftwareRenderer() {
+    return Settings.store.hardwareAcceleration !== false && State.store.automaticHardwareAccelerationFallback === true;
+}
+
 function init() {
     setAsDefaultProtocolClient("discord");
 
@@ -63,9 +69,17 @@ function init() {
     app.commandLine.removeSwitch("enable-features");
     app.commandLine.removeSwitch("disable-features");
 
-    if (hardwareAcceleration === false || process.argv.includes("--disable-gpu")) {
+    if (
+        hardwareAcceleration === false ||
+        process.argv.includes("--disable-gpu") ||
+        process.argv.includes(GPU_FALLBACK_ARGUMENT) ||
+        shouldUseAutomaticSoftwareRenderer()
+    ) {
         enableHardwareAcceleration = false;
         app.disableHardwareAcceleration();
+        if (process.argv.includes(GPU_FALLBACK_ARGUMENT) || shouldUseAutomaticSoftwareRenderer()) {
+            console.log("[Discordmaxxer] Using software rendering after compositor recovery");
+        }
     } else {
         if (hardwareVideoAcceleration) {
             enabledFeatures.add("AcceleratedVideoEncoder");
@@ -81,6 +95,17 @@ function init() {
     if (disableSmoothScroll) {
         app.commandLine.appendSwitch("disable-smooth-scrolling");
     }
+
+    // If a user explicitly turns hardware acceleration back on after an
+    // automatic recovery, give the GPU path one clean retry on the next boot.
+    // The setting itself remains authoritative; this state is only a safety
+    // hint learned from a previously blank native surface.
+    Settings.addChangeListener("hardwareAcceleration", value => {
+        if (value === true && State.store.automaticHardwareAccelerationFallback === true) {
+            delete State.store.automaticHardwareAccelerationFallback;
+            console.log("[Discordmaxxer] Hardware acceleration re-enabled; cleared automatic fallback hint");
+        }
+    });
 
     // Keep Chromium's normal background/occlusion scheduling. The old global
     // disable-* switches made the renderer, timers, and occluded windows run
@@ -102,10 +127,12 @@ function init() {
     disabledFeatures.add("MediaSessionService");
 
     // Select the Windows Graphics Capture (WGC) backend for WebRTC screenshare.
-    // WGC can fix missing content from exclusive-fullscreen games (e.g.
-    // Fortnite), but may lower capture FPS or interfere with stream audio.
-    // Some Chromium versions enable WGC window capture by default, so the OFF
-    // setting must explicitly disable it to guarantee the legacy capture path.
+    // WGC is the reliable path for exclusive-fullscreen games (including
+    // Fortnite), where the legacy GDI/BitBlt capturer can produce a blank or
+    // viewer-timeout stream. WGC is now the recommended default. An explicit
+    // false setting remains a compatibility escape hatch for older drivers or
+    // Electron builds where WGC causes a regression; leaving the setting
+    // unset must not silently put users back on the fragile legacy path.
     // Unknown feature names are ignored, allowing aliases across Chromium
     // versions to be listed together.
     if (process.platform === "win32") {
@@ -116,7 +143,12 @@ function init() {
             "WebRtcAllowWgcDesktopCapturer"
         ];
 
-        if (Settings.store.screenshareForceWgc) {
+        const useWgc = Settings.store.screenshareForceWgc !== false;
+        console.log(
+            `[Discordmaxxer] Windows screenshare backend: ${useWgc ? "WGC (recommended default)" : "legacy (explicit opt-out)"}`
+        );
+
+        if (useWgc) {
             for (const feature of wgcFeatures) enabledFeatures.add(feature);
         } else {
             for (const feature of wgcFeatures) disabledFeatures.add(feature);

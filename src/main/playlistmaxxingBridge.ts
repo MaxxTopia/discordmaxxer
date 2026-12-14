@@ -61,9 +61,16 @@ type TrackSnapshot = {
     duration_ms: number;
     progress_ms: number;
     is_playing: boolean;
+    volume: number;
 };
 
 type Snapshot = IdleSnapshot | TrackSnapshot;
+type TransportMetadata = {
+    revision: number;
+    published_at: number;
+    instance_id: string;
+};
+type PublishedSnapshot = Snapshot & TransportMetadata;
 type SseClient = {
     response: ServerResponse;
     session?: string;
@@ -75,6 +82,9 @@ let snapshot: Snapshot = IDLE;
 let server: ReturnType<typeof createServer> | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let presenceLeaseExpiresAt = 0;
+const bridgeInstanceId = randomBytes(12).toString("hex");
+let snapshotRevision = 0;
+let snapshotPublishedAt = Date.now();
 const clients = new Set<SseClient>();
 const sessions = new Map<string, number>();
 const controlTokens = new Map<string, number>();
@@ -151,6 +161,11 @@ function boundedNumber(value: unknown, max: number): number {
     return Math.max(0, Math.min(max, Math.round(value)));
 }
 
+function boundedVolume(value: unknown): number {
+    if (typeof value !== "number" || !Number.isFinite(value)) return 100;
+    return Math.max(0, Math.min(100, Math.round(value)));
+}
+
 function normalizeSnapshot(value: unknown): Snapshot | null {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const raw = value as Record<string, unknown>;
@@ -173,7 +188,8 @@ function normalizeSnapshot(value: unknown): Snapshot | null {
         art_url: safeArtUrl(raw.art_url),
         duration_ms: durationMs,
         progress_ms: progressMs,
-        is_playing: raw.is_playing
+        is_playing: raw.is_playing,
+        volume: boundedVolume(raw.volume)
     };
 }
 
@@ -255,10 +271,21 @@ function leaseExpiresAtFor(value: Snapshot): number {
     return Date.now() + PAUSED_PRESENCE_LEASE_MS;
 }
 
+function withTransportMetadata(value: Snapshot): PublishedSnapshot {
+    return {
+        ...value,
+        revision: snapshotRevision,
+        published_at: snapshotPublishedAt,
+        instance_id: bridgeInstanceId
+    };
+}
+
 function publish(value: Snapshot): void {
     snapshot = value;
+    snapshotRevision += 1;
+    snapshotPublishedAt = Date.now();
     presenceLeaseExpiresAt = leaseExpiresAtFor(value);
-    broadcast(value);
+    broadcast(withTransportMetadata(value));
 }
 
 function expireStalePresence(): void {
@@ -272,8 +299,16 @@ function expireStalePresence(): void {
     }
 }
 
-function commandName(value: unknown): "toggle" | "next" | "previous" | null {
-    return value === "toggle" || value === "next" || value === "previous" ? value : null;
+type ControlCommand = { command: "toggle" | "next" | "previous" } | { command: "volume"; volume: number };
+
+function controlCommand(value: Record<string, unknown>): ControlCommand | null {
+    if (value.command === "toggle" || value.command === "next" || value.command === "previous") {
+        return { command: value.command };
+    }
+    if (value.command === "volume" && typeof value.volume === "number" && Number.isFinite(value.volume)) {
+        return { command: "volume", volume: boundedVolume(value.volume) };
+    }
+    return null;
 }
 
 function pathnameFor(request: IncomingMessage): { path: string; query: URLSearchParams } | null {
@@ -350,7 +385,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
             return;
         }
         expireStalePresence();
-        sendJson(response, origin, 200, snapshot);
+        sendJson(response, origin, 200, withTransportMetadata(snapshot));
         return;
     }
 
@@ -373,7 +408,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
         response.flushHeaders();
         const client: SseClient = { response, session, consumer };
         clients.add(client);
-        writeSse(response, snapshot);
+        writeSse(response, withTransportMetadata(snapshot));
         request.on("close", () => clients.delete(client));
         return;
     }
@@ -420,7 +455,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
         }
         try {
             const raw = JSON.parse(await readBody(request)) as Record<string, unknown>;
-            const command = commandName(raw.command);
+            const command = controlCommand(raw);
             if (!command) {
                 sendError(response, origin, 400, "unsupported command");
                 return;
@@ -428,7 +463,7 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
             let delivered = 0;
             for (const client of clients) {
                 if (client.consumer === "discordmaxxer" || (client.session && validToken(sessions, client.session))) {
-                    writeSse(client.response, { t: "command", command });
+                    writeSse(client.response, { t: "command", ...command });
                     delivered++;
                 }
             }
