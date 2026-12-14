@@ -1,5 +1,48 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-14 — v0.7.167 published and candidate reopened
+
+- **Scope completed**: published the accumulated candidate work, including the
+  fullscreen-game screen-share reliability fix. Windows Graphics Capture (WGC)
+  is now the default capture backend when `screenshareForceWgc` is omitted or
+  true; the older backend remains an explicit compatibility opt-out.
+- **Source/release state**: commit `1409fc9` is on `origin/main`, tag
+  `v0.7.167` is pushed, and the public release is non-draft/non-prerelease at
+  `https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.167`.
+  The public product route is HTTP 200 and contains the 0.7.167 installer
+  link. The public updater manifest reports version `0.7.167` and the
+  published installer size `257384088` bytes.
+- **Release verification**: GitHub release workflow `49345029294` passed all
+  release-specific gates: pinned Vencord overlay, build, artifact checks,
+  Electron packaging, asset upload, release notes, and Maxxtopia notification.
+  Local `pnpm test`, `pnpm build`, strict pinned overlay verification, native
+  audio unit tests (4/4), directory packaging, and Windows packaging passed.
+  The bounded loopback audio diagnostic delivered 199 chunks but observed no
+  signal from an idle media-player session, so that is not claimed as audio
+  proof.
+- **Candidate runtime proof**: the packaged `dist\\win-unpacked` candidate was
+  relaunched with the normal `%APPDATA%\\discordmaxxer` profile and remote
+  debugging. It reached Discord and `validate-all --skip badge` exited 0:
+  Vencord present, 213 plugins/90 enabled, required Discordmaxxer plugins
+  enabled, quick-toggle widget visible, settings/tier panel opened, hotkeys
+  toggled, and mass-delete route checks passed. Runtime logs reported WGC as
+  the recommended default.
+- **CI note**: the separate main test workflow `49344982427` still reports the
+  same three TypeScript errors already present in the public v0.7.166 run
+  `48791742967` (`clipboard.readImage/writeImage` typing and the UserAssets
+  `showToast` call). Local tests pass and the release workflow does not use
+  that failing job; this remains a separate CI-cleanup item rather than an
+  unreported release-green claim.
+- **Human proof owed**: a real call with a friend on normal Discord must still
+  verify an actual exclusive-fullscreen Fortnite application share with audio
+  (video loads, motion continues, and audio is audible), plus a windowed or
+  monitor-share comparison. No recipient-side proof has been claimed yet.
+- **Best next step**: use the already-open candidate for that bounded
+  recipient test with WGC left enabled. If the viewer still sees a blank or
+  timeout, capture the version, whether the sender saw LIVE, and whether the
+  viewer failed on video, audio, or both before changing the compatibility
+  setting.
+
 ## 2026-12-14 — fullscreen-game screenshare reliability candidate
 
 - **Scope**: fix the report that a fullscreen Fortnite application share
