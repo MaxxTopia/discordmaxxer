@@ -7725,10 +7725,13 @@ Release/proof boundary:
   `git diff --check` was clean for the intended release files. The live
   candidate proof remains the source of the profile and first-launch runtime
   claims above.
-- **Release state**: v0.7.168 is prepared and authorized for the documented
-  tag-based release. The public v0.7.167 install was not used as the build input and was
-  not stopped during candidate work. Real recipient-side screenshare/audio
+- **Release state**: v0.7.168 is published from commit `e2187a2` by the
+  successful tag workflow run `49971546495` and is available as the public
+  GitHub release. The signed installer, x64/arm64 archives, blockmap, and
+  `latest.yml` updater manifest are uploaded; the manifest points to version
+  `0.7.168`. The public v0.7.167 install was not used as the build input and
+  was not stopped during candidate work. Real recipient-side screenshare/audio
   proof remains unverified and is not claimed here.
-- **Next step**: verify the GitHub release assets and updater manifest after
-  the tag workflow completes, then have Diggy test the update path and the
-  profile controls on the public client.
+- **Next step**: have Diggy test the update path and the profile controls on
+  the public client. Keep the separate screenshare/widget/settings/playlist
+  candidate work out of this release until it has its own verification gate.
