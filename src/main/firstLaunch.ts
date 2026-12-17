@@ -32,8 +32,16 @@ export function createFirstLaunchTour() {
         transparent: false,
         frame: true,
         autoHideMenuBar: true,
-        height: 550,
-        width: 600
+        // The setup form is intentionally longer than the old fixed 600x550
+        // window on normal Windows DPI settings. Keep the first-run controls
+        // reachable without asking users to discover an invisible scrollbar,
+        // while still allowing the window to be made smaller on short
+        // displays.
+        height: 760,
+        width: 720,
+        minHeight: 600,
+        minWidth: 620,
+        resizable: true
     });
 
     makeLinksOpenExternally(win);

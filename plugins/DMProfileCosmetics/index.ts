@@ -25,7 +25,7 @@ import definePlugin, { OptionType } from "@utils/types";
 
 import { WIDGET_STYLE_PRESETS, type WidgetStylePreset, widgetStylePreset } from "../_dm-shared/widgetStylePresets";
 
-type ProfileControl = "edit" | "status" | "badges" | "orbs" | "switchAccounts" | "copyUserId";
+type ProfileControl = "edit" | "status" | "checkpoint" | "badges" | "orbs" | "switchAccounts" | "copyUserId";
 type EffectPreset = "none" | "aurora" | "emberfall" | "frost" | "neonRain" | "roseDrift" | "starlight" | "inkBloom" | "gildedDust";
 type EffectIntensity = "subtle" | "balanced" | "full";
 type EffectSpeed = "slow" | "standard" | "fast";
@@ -398,9 +398,10 @@ const NATIVE_COSMETIC_SELECTOR = [
 ].join(", ");
 
 const SURFACE_LIMIT = 8;
-const CONTROL_LIMIT = 6;
+const CONTROL_LIMIT = 7;
 const SURFACE_MARKER = "data-dm-profile-cosmetics";
 const EFFECT_LAYER_MARKER = "data-dm-profile-effect-layer";
+const CONTROL_GROUP_MARKER = "data-dm-profile-control-group";
 const PROFILE_SKIN_VARIABLES = [
     "--dm-profile-skin-primary",
     "--dm-profile-skin-secondary",
@@ -516,6 +517,12 @@ function controlMatches(kind: ProfileControl, text: string): boolean {
     switch (kind) {
         case "edit":
             return /^edit profile$/i.test(text);
+        case "checkpoint":
+            // Discord appends the description directly to the accessible
+            // text in some builds (for example, "Checkpoint 2026Discover
+            // your stats..."). Match the stable heading without depending
+            // on that build-specific text separator.
+            return /^checkpoint(?:\s+\d{4})?/i.test(text);
         case "badges":
             return /^badges?$/i.test(text);
         case "orbs":
@@ -545,7 +552,7 @@ function findControlRows(surface: HTMLElement): Map<ProfileControl, HTMLElement>
     const rows = new Map<ProfileControl, HTMLElement>();
     const candidates = Array.from(surface.querySelectorAll<HTMLElement>(CONTROL_CANDIDATE_SELECTOR)).slice(0, 220);
 
-    for (const kind of ["edit", "status", "badges", "orbs", "switchAccounts", "copyUserId"] as ProfileControl[]) {
+    for (const kind of ["edit", "status", "checkpoint", "badges", "orbs", "switchAccounts", "copyUserId"] as ProfileControl[]) {
         let best: HTMLElement | null = null;
         let bestScore = Number.POSITIVE_INFINITY;
         for (const candidate of candidates) {
@@ -579,6 +586,7 @@ function removeOwnedMarkers(surface: HTMLElement, removeEffectLayer = true): voi
     surface.removeAttribute("data-dm-profile-control");
     surface.removeAttribute("data-dm-profile-controls-shell");
     surface.removeAttribute("data-dm-profile-controls-surface");
+    surface.removeAttribute(CONTROL_GROUP_MARKER);
     PROFILE_SKIN_VARIABLES.forEach(property => surface.style.removeProperty(property));
     surface.querySelectorAll<HTMLElement>(`[${SURFACE_MARKER}="true"]`).forEach(node => {
         node.removeAttribute(SURFACE_MARKER);
@@ -593,14 +601,29 @@ function removeOwnedMarkers(surface: HTMLElement, removeEffectLayer = true): voi
         node.removeAttribute("data-dm-native-cosmetics");
         PROFILE_SKIN_VARIABLES.forEach(property => node.style.removeProperty(property));
     });
-    surface.querySelectorAll<HTMLElement>('[data-dm-profile-control], [data-dm-profile-controls-shell], [data-dm-profile-controls-surface]').forEach(node => {
+    surface.querySelectorAll<HTMLElement>(`[data-dm-profile-control], [data-dm-profile-controls-shell], [data-dm-profile-controls-surface], [${CONTROL_GROUP_MARKER}]`).forEach(node => {
         node.removeAttribute("data-dm-profile-control");
         node.removeAttribute("data-dm-profile-controls-shell");
         node.removeAttribute("data-dm-profile-controls-surface");
+        node.removeAttribute(CONTROL_GROUP_MARKER);
     });
     if (removeEffectLayer) {
         surface.querySelectorAll<HTMLElement>(`[${EFFECT_LAYER_MARKER}="true"]`).forEach(layer => layer.remove());
     }
+}
+
+function findControlGroupRoot(rows: HTMLElement[], surface: HTMLElement): HTMLElement | null {
+    if (rows.length === 0) return null;
+    const anchor = rows[0];
+    for (let current = anchor.parentElement, depth = 0; current && depth < 7 && current !== surface; current = current.parentElement, depth++) {
+        if (!rows.every(row => current.contains(row))) continue;
+        const className = typeof current.className === "string" ? current.className : "";
+        // The native panel is an overlay in current Discord builds. Keep the
+        // fallback names bounded so a single clickable row is never promoted
+        // to a whole-profile surface.
+        if (/(?:overlay|menuGroup|menu-group|section)/i.test(className)) return current;
+    }
+    return null;
 }
 
 function ensureEffectLayer(surface: HTMLElement): HTMLElement {
@@ -617,6 +640,20 @@ function ensureEffectLayer(surface: HTMLElement): HTMLElement {
 function markControlRows(surface: HTMLElement): void {
     const rows = findControlRows(surface);
     for (const [kind, row] of rows) row.setAttribute("data-dm-profile-control", kind);
+
+    // Discord paints Checkpoint and Badges/Orbs as separate opaque overlay
+    // panels. Mark those panel roots as well as their inner controls so the
+    // selected profile palette reaches the surface that actually owns the
+    // stock gray background.
+    const panelGroups: Array<[string, ProfileControl[]]> = [
+        ["checkpoint", ["checkpoint"]],
+        ["badges-orbs", ["badges", "orbs"]]
+    ];
+    for (const [group, kinds] of panelGroups) {
+        const groupRows = kinds.map(kind => rows.get(kind)).filter((row): row is HTMLElement => Boolean(row));
+        const root = findControlGroupRoot(groupRows, surface);
+        if (root) root.setAttribute(CONTROL_GROUP_MARKER, group);
+    }
 
     // Discord keeps the primary actions and account actions in two separate
     // lists. Give each list the same widget-inspired shell rather than
@@ -928,6 +965,35 @@ function buildCss(): string {
             box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--dm-profile-skin-secondary) 28%, transparent) !important;
         }
 
+        /* Discord's native menu overlays own the opaque gray blocks behind
+         * Checkpoint and Badges/Orbs. Skin the owning panels, not just the
+         * clickable descendants, so these sections remain part of the same
+         * profile gradient in every supported visual-source mode. */
+        [${CONTROL_GROUP_MARKER}] {
+            box-sizing: border-box;
+            border: 1px solid color-mix(in srgb, var(--dm-profile-skin-primary) 32%, rgba(255,255,255,.12)) !important;
+            border-radius: 10px !important;
+            background:
+                linear-gradient(132deg, color-mix(in srgb, var(--dm-profile-skin-primary) 18%, transparent), transparent 46%),
+                linear-gradient(316deg, color-mix(in srgb, var(--dm-profile-skin-secondary) 18%, transparent), transparent 64%),
+                color-mix(in srgb, var(--dm-profile-skin-panel) 56%, transparent) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,.08),
+                inset 0 -10px 20px color-mix(in srgb, var(--dm-profile-skin-primary) 5%, transparent),
+                0 6px 18px color-mix(in srgb, var(--dm-profile-skin-primary) 12%, transparent) !important;
+        }
+        [${CONTROL_GROUP_MARKER}] > ul {
+            background: transparent !important;
+        }
+        [${CONTROL_GROUP_MARKER}] [data-dm-profile-control] {
+            background: transparent !important;
+            border-radius: 7px;
+        }
+        [${CONTROL_GROUP_MARKER}] [data-dm-profile-control]:hover,
+        [${CONTROL_GROUP_MARKER}] [data-dm-profile-control]:focus-visible {
+            background: linear-gradient(90deg, color-mix(in srgb, var(--dm-control-accent) 13%, transparent), transparent 74%) !important;
+        }
+
         /* Widget-card language is a frame treatment, not another particle
          * layer. These small rails borrow the existing DMWidget silhouettes
          * without importing its private DOM or making the clean/Still choice
@@ -988,6 +1054,7 @@ function buildCss(): string {
         }
         [data-dm-profile-control="edit"] { --dm-control-accent: var(--dm-profile-skin-primary); }
         [data-dm-profile-control="status"] { --dm-control-accent: color-mix(in srgb, var(--dm-profile-skin-primary) 42%, #53d98c); }
+        [data-dm-profile-control="checkpoint"] { --dm-control-accent: color-mix(in srgb, var(--dm-profile-skin-primary) 58%, var(--dm-profile-skin-secondary)); }
         [data-dm-profile-control="badges"] { --dm-control-accent: color-mix(in srgb, var(--dm-profile-skin-secondary) 66%, #ffd166); }
         [data-dm-profile-control="orbs"] { --dm-control-accent: var(--dm-profile-skin-secondary); }
         [data-dm-profile-control="switchAccounts"] { --dm-control-accent: color-mix(in srgb, var(--dm-profile-skin-primary) 54%, var(--dm-profile-skin-secondary)); }

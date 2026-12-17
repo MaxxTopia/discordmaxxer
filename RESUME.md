@@ -7633,3 +7633,102 @@ Release/proof boundary:
 - **Release state**: public Discordmaxxer v0.7.166 remains unchanged. The GIF
   change is still uncommitted and unpublished, pending Diggy's visual and
   insertion test.
+
+## 2026-12-15 - screenshare audio isolation and profile native surfaces
+
+- **Scope**: candidate-only repair for first-attempt window-sharing stalls and
+  call-audio echo, plus skinning for Discord's native Checkpoint, Badges, and
+  Orbs rows inside the profile popout.
+- **Source changes**: `src/renderer/patches/screenShareFixes.ts` now bounds
+  source resolution, native capture startup, and readiness. Application-window
+  audio isolation is enabled by default; if the selected process cannot be
+  captured, the stream fails closed to video-only instead of falling back to a
+  loopback track that can contain the caller's voice. `streamHealthAuto.ts`
+  reports the safe video-only states. `plugins/DMWidget/index.tsx` marks and
+  skins the native profile rows through the existing client-skin variables
+  without changing their layout. The settings text and default were updated in
+  `Settings.tsx` and `settings.d.ts`.
+- **Verification**: `pnpm test`, `pnpm build`, strict pinned overlay generation
+  with zero warnings, pinned `verify-build.mjs`, `pnpm package:dir`,
+  `git diff --check`, and `node --test packages/winaudio/test.js` (4/4) passed.
+  The loopback diagnostic exited cleanly but had no active process/session, so
+  it is not proof of real selected-window audio. The packaged candidate cold
+  start reached first-launch setup, then the isolated setup was completed
+  without importing the installed settings; `validate-all.mjs --skip badge`
+  passed inventory, visual, hotkey, and mass-delete phases.
+- **Runtime state**: packaged candidate is at
+  `dist\\win-unpacked\\discordmaxxer.exe` in this worktree. The public
+  Discordmaxxer v0.7.167 installation was not stopped, changed, committed,
+  pushed, or deployed by this task. The isolated candidate was stopped after
+  validation so it does not remain as a background process.
+- **User proof owed**: a real friend/recipient test of a Brave application
+  window playing a VOD must confirm first-attempt loading, that the VOD audio is
+  heard, and that the caller's own voice is not heard. Whole-screen sharing and
+  a single Brave tab remain different capture modes; process capture can cover
+  other audio in the same Brave process. The native profile rows still need a
+  visual check in a signed-in profile popout.
+- **Best next step**: open the packaged candidate in its isolated profile and
+  complete those two user-facing checks. Publish only after the recipient
+  screen-share proof passes and the user explicitly authorizes the release.
+
+## 2026-12-16 - profile controls and first-launch sizing candidate
+
+- **Scope**: candidate-only repair for the native Checkpoint, Badges, and Orbs
+  rows that remained opaque Discord-gray inside a styled profile popout, plus
+  the first-launch setup window that clipped its Submit control at the old
+  fixed size.
+- **Cause**: Discord renders those controls inside opaque `menuOverlay` panel
+  roots, while the earlier profile pass only marked inner clickable rows;
+  Checkpoint also had no control marker. The first-launch BrowserWindow
+  inherited the non-resizable splash settings and was only 600x550, shorter
+  than its form at common Windows DPI settings.
+- **Source changes**: `plugins/DMProfileCosmetics/index.ts` now detects
+  Checkpoint, marks the actual Checkpoint and Badges/Orbs panel roots, and
+  applies the profile gradient to those roots while preserving native row
+  roles, hover behavior, and click targets. `src/main/firstLaunch.ts` now
+  opens a 720x760 resizable setup window with safe minimum bounds, and
+  `static/views/first-launch.html` now scrolls long content, keeps the action
+  row reachable, and compresses cleanly on short displays.
+- **Verification**: `pnpm test` passed; strict pinned `pnpm package:dir`
+  completed with the overlay and signed unpacked artifact; `git diff --check`
+  passed. In the live packaged candidate (`discordmaxxer/0.7.167`), the
+  profile popout reported `checkpoint`, `badges`, and `orbs` markers, two
+  `checkpoint`/`badges-orbs` panel markers with profile-gradient computed
+  backgrounds, and native `role=button`, `pointer-events:auto`, and pointer
+  cursors. The first-launch DOM measured an 800x600 viewport with content
+  scrollable to 649px, so the setup action row is reachable.
+- **Release state**: the old isolated candidate was closed by exact executable
+  path before repackaging; the rebuilt candidate was then reopened from
+  `dist\\win-unpacked\\discordmaxxer.exe` with the same isolated profile.
+  Public Discordmaxxer v0.7.167 was not changed, committed, pushed, deployed,
+  or announced.
+- **Diggy test**: in the already-open candidate, open the account profile
+  popout and scroll to confirm Checkpoint 2026, Badges, and 0 Orbs share the
+  profile skin while each remains clickable. If first-launch appears on a
+  fresh profile, confirm the setup window can be resized or scrolled and that
+  Submit is visible/reachable. The visual proof screenshots are in the
+  Codex visualization folder; they are not a public release artifact.
+- **Best next step**: accept or revise the profile-popout styling, then give
+  explicit release authorization if it should be published. Keep the separate
+  real recipient screen-share proof open from the prior entry.
+
+## 2026-12-16 - v0.7.168 profile surfaces and first-launch maintenance release
+
+- **Release scope**: the reviewed Checkpoint/Badges/Orbs profile-panel skin
+  fix and the first-launch setup sizing/scroll fix from the candidate above.
+  Older dirty candidate work in the worktree was intentionally not staged.
+- **Release preparation**: version `0.7.168` and
+  `docs/releases/v0.7.168.md` were added. The release notes contain the
+  required Highlights section and no AI/agent authorship.
+- **Verification**: `pnpm test`, the strict pinned Vencord overlay, artifact
+  verification, and signed Windows packaging passed before publication.
+  `git diff --check` was clean for the intended release files. The live
+  candidate proof remains the source of the profile and first-launch runtime
+  claims above.
+- **Release state**: v0.7.168 is prepared and authorized for the documented
+  tag-based release. The public v0.7.167 install was not used as the build input and was
+  not stopped during candidate work. Real recipient-side screenshare/audio
+  proof remains unverified and is not claimed here.
+- **Next step**: verify the GitHub release assets and updater manifest after
+  the tag workflow completes, then have Diggy test the update path and the
+  profile controls on the public client.
