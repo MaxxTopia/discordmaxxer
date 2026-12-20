@@ -7910,12 +7910,20 @@ Release/proof boundary:
   pinned `pnpm overlay:vencord`, `node overlay-scripts/verify-build.mjs`, and
   `pnpm build` passed. `pnpm package:dir` and `pnpm package:win` produced the
   x64 and ARM64 ZIPs, combined NSIS installer, blockmap, and `latest.yml`.
-- **Release state**: publication is explicitly authorized by Diggy and is
-  pending the tagged push and GitHub Actions release verification. Untracked
-  candidate logs and the local `vencord-src-pinned` checkout remain preserved
-  and are excluded from the release commit.
+  The first tagged CI attempt exposed stale historical patch anchors that were
+  hidden by the cached local Vencord tree. `overlay-scripts/rebrand-vencord.mjs`
+  now skips those obsolete upgrade-only patches and converges a clean pinned
+  checkout through the targeted native composer route. A fresh pinned checkout
+  now reports `applied=206`, `skipped(idempotent)=74`, `warnings=0`, and the
+  full verifier passes, including selected-substring Copy Text dismissal.
+- **Release state**: publication is explicitly authorized by Diggy. The first
+  `v0.7.169` tag was blocked before release assets were created; after the
+  clean-checkout repair, commit and tag must be recreated and the new GitHub
+  Actions release run verified. Untracked candidate logs and the local
+  `vencord-src-pinned` checkout remain preserved and are excluded from the
+  release commit.
 - **Known gate**: real recipient-side screen-share audio/video remains a human
   quality check; static build checks do not prove a friend session.
-- **Best next step**: stage only the tracked candidate files and v0.7.169
-  release metadata, commit, push `main` and tag `v0.7.169`, then verify the
-  GitHub release assets and public updater manifest.
+- **Best next step**: stage only `overlay-scripts/rebrand-vencord.mjs` and this
+  continuity update, commit the clean-CI repair, push `main`, recreate tag
+  `v0.7.169`, then verify the GitHub release assets and public updater manifest.
