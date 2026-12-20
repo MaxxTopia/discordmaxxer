@@ -7927,3 +7927,34 @@ Release/proof boundary:
 - **Best next step**: stage only `overlay-scripts/rebrand-vencord.mjs` and this
   continuity update, commit the clean-CI repair, push `main`, recreate tag
   `v0.7.169`, then verify the GitHub release assets and public updater manifest.
+
+## 2026-12-20 - v0.7.169 published
+
+- **Release state**: v0.7.169 is published and public at
+  `https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.169`.
+  The repaired GitHub Release workflow `50644389242` completed successfully
+  after rebuilding from a clean pinned Vencord checkout. The release is not a
+  draft or prerelease.
+- **Published artifacts**: `Discordmaxxer-Setup-0.7.169.exe`, its blockmap,
+  `Discordmaxxer-0.7.169-win.zip`, `Discordmaxxer-0.7.169-arm64-win.zip`, and
+  `latest.yml` are uploaded. The public updater manifest reports
+  `version: 0.7.169` and points to the matching installer.
+- **Included fixes**: selected-substring `Copy Text` with native menu
+  dismissal, native composer/menu fail-open behavior, image clipboard copying,
+  screen-share isolation, and the accepted candidate profile, widget, media,
+  and Playlistmaxxing fixes. The release-safe overlay repair also prevents
+  clean CI builds from depending on a locally pre-patched Vencord checkout.
+- **Verification**: local tests, strict clean-source overlay, artifact
+  verifier, Electron packaging, GitHub release workflow, uploaded assets, and
+  updater manifest all passed. Diggy separately accepted the selected-text
+  copy behavior and menu dismissal in the candidate before publication.
+- **Known proof boundary**: a real recipient-side screen-share session with
+  audio/video is still a human/device check; CI and release metadata cannot
+  prove that end-to-end experience.
+- **Repository state**: the release commit is `cada775` and tag `v0.7.169`
+  points to it. Candidate launch logs and the local `vencord-src-pinned`
+  checkout remain untracked and preserved; no unrelated WIP was staged.
+- **Best next step**: install v0.7.169 on the target PC, then perform the
+  focused acceptance pass for selected text copy, image copy, screen-share
+  video/audio, and the already accepted candidate behaviors. Keep the release
+  live unless that real-device pass finds a regression.
