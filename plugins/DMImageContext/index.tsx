@@ -309,6 +309,25 @@ function imageMenu(url: string, actions: ImageMenuActions) {
 }
 
 async function copyImage(url: string) {
+    // Use the desktop bridge before doing any renderer work. The main process
+    // owns the OS clipboard and is not affected if the user tabs away while
+    // Discord is still fetching or decoding the attachment.
+    const nativeClipboards = [
+        (globalThis as any).VesktopNative?.clipboard,
+        (globalThis as any).DiscordNative?.clipboard
+    ];
+    let nativeClipboardError: unknown;
+    for (const nativeClipboard of nativeClipboards) {
+        if (typeof nativeClipboard?.copyImage !== "function") continue;
+        try {
+            await nativeClipboard.copyImage(url);
+            return;
+        } catch (error) {
+            nativeClipboardError = error;
+            console.warn("[Discordmaxxer] Native URL image clipboard bridge failed", error);
+        }
+    }
+
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Image request failed (${response.status})`);
 
@@ -334,11 +353,6 @@ async function copyImage(url: string) {
 
     // Prefer Discord/Vesktop's native bridge so the result is a real image
     // on the OS clipboard, not merely a copied URL.
-    const nativeClipboards = [
-        (globalThis as any).VesktopNative?.clipboard,
-        (globalThis as any).DiscordNative?.clipboard
-    ];
-    let nativeClipboardError: unknown;
     for (const nativeClipboard of nativeClipboards) {
         if (typeof nativeClipboard?.copyImage !== "function") continue;
         try {

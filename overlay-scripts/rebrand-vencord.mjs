@@ -1914,7 +1914,9 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: web context menus are not required.",
-        alreadyAppliedWhen: content => content.includes("required: false,"),
+        alreadyAppliedWhen: content =>
+            content.includes("required: false,") ||
+            content.includes("required: IS_DISCORD_DESKTOP || IS_VESKTOP,"),
         find: "    required: IS_VESKTOP,",
         replace:
             "    // Discordmaxxer: the narrow composer bridge is required on desktop.\n" +
@@ -1943,12 +1945,17 @@ const PATCHES = [
             "const shouldAddImageMenus = () => false;\n" +
             "// Discordmaxxer: route only the composer through Discord's native menu.\n" +
             "// Message, image, link, and media menus remain on Discord's normal path.\n" +
-            "const shouldAddComposerMenus = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;\n" +
+            "// Discord's desktop composer already owns its native edit menu. Keep the\n" +
+            "// compatibility patches disabled there; the selected-message handoff below is\n" +
+            "// the only desktop interception we need for Copy Text.\n" +
+            "const shouldAddComposerMenus = () => !IS_DISCORD_DESKTOP && !IS_VESKTOP && settings.store.addBack;\n" +
+            "const shouldInstallSelectedMessageHandoff = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;\n" +
             "function isComposerTarget(event: Event) {\n" +
             "    const target = event.target as any;\n" +
             "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
             "}\n" +
-            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;\n" +
+            "let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;"
     },
     // Incremental candidate builds can already contain the image-route flag
     // without the composer definitions. Converge both states explicitly so a
@@ -1957,7 +1964,10 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: preserve selected-text native context menus.",
-        alreadyAppliedWhen: content => content.includes("function isSelectedTextTarget(event: Event)"),
+        // Selected message text intentionally stays on Discord's own message
+        // handler. Do not reintroduce a window-capture text-menu bridge on a
+        // clean or incrementally patched checkout.
+        alreadyAppliedWhen: () => true,
         find:
             "function isComposerTarget(event: Event) {\n" +
             "    const target = event.target as any;\n" +
@@ -1986,14 +1996,20 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: converge image/composer route definitions.",
-        alreadyAppliedWhen: content => content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"),
+        alreadyAppliedWhen: content =>
+            content.includes("const shouldAddComposerMenus = () =>") ||
+            content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"),
         find: "const shouldAddImageMenus = () => true;",
         replace:
             "// Discordmaxxer: converge image/composer route definitions.\n" +
             "const shouldAddImageMenus = () => false;\n" +
             "// Discordmaxxer: route only the composer through Discord's native menu.\n" +
             "// Message, image, link, and media menus remain on Discord's normal path.\n" +
-            "const shouldAddComposerMenus = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;\n" +
+            "// Discord's desktop composer already owns its native edit menu. Keep the\n" +
+            "// compatibility patches disabled there; the selected-message handoff below is\n" +
+            "// the only desktop interception we need for Copy Text.\n" +
+            "const shouldAddComposerMenus = () => !IS_DISCORD_DESKTOP && !IS_VESKTOP && settings.store.addBack;\n" +
+            "const shouldInstallSelectedMessageHandoff = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;\n" +
             "function isComposerTarget(event: Event) {\n" +
             "    const target = event.target as any;\n" +
             "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
@@ -2004,19 +2020,99 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: converge image/composer route definitions.",
-        alreadyAppliedWhen: content => content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"),
+        alreadyAppliedWhen: content =>
+            content.includes("const shouldAddComposerMenus = () =>") ||
+            content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"),
         find: "const shouldAddImageMenus = () => false;",
         replace:
             "// Discordmaxxer: converge image/composer route definitions.\n" +
             "const shouldAddImageMenus = () => false;\n" +
             "// Discordmaxxer: route only the composer through Discord's native menu.\n" +
             "// Message, image, link, and media menus remain on Discord's normal path.\n" +
-            "const shouldAddComposerMenus = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;\n" +
+            "// Discord's desktop composer already owns its native edit menu. Keep the\n" +
+            "// compatibility patches disabled there; the selected-message handoff below is\n" +
+            "// the only desktop interception we need for Copy Text.\n" +
+            "const shouldAddComposerMenus = () => !IS_DISCORD_DESKTOP && !IS_VESKTOP && settings.store.addBack;\n" +
+            "const shouldInstallSelectedMessageHandoff = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;\n" +
             "function isComposerTarget(event: Event) {\n" +
             "    const target = event.target as any;\n" +
             "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
             "}\n" +
             "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: dispatch selected message menu handoff.",
+        alreadyAppliedWhen: content => content.includes("function dispatchSelectedMessageContextMenu(event: MouseEvent)"),
+        find:
+            "function isComposerTarget(event: Event) {\n" +
+            "    const target = event.target as any;\n" +
+            "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
+            "}\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;",
+        replace:
+            "function isComposerTarget(event: Event) {\n" +
+            "    const target = event.target as any;\n" +
+            "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
+            "}\n" +
+            "function selectedMessageTarget(event: Event): HTMLElement | null {\n" +
+            "    const target = event.target as any;\n" +
+            "    const element = target && typeof target.closest === \"function\" ? target : target?.parentElement;\n" +
+            "    return element?.closest?.('li[id^=\"chat-messages-\"], [id^=\"chat-messages-\"]') ?? null;\n" +
+            "}\n" +
+            "function dispatchSelectedMessageContextMenu(event: MouseEvent) {\n" +
+            "    const messageTarget = selectedMessageTarget(event);\n" +
+            "    const selection = window.getSelection?.();\n" +
+            "    if (!messageTarget || !selection || selection.isCollapsed || !selection.toString().trim()) return false;\n" +
+            "\n" +
+            "    // Discord's renderer treats a real DOM selection as its text-selection\n" +
+            "    // toolbar path. Collapse it only for the synthetic contextmenu event so\n" +
+            "    // the normal message action sheet (including Copy Text) is selected.\n" +
+            "    event.preventDefault();\n" +
+            "    event.stopImmediatePropagation();\n" +
+            "    selection.removeAllRanges();\n" +
+            "\n" +
+            "    const target = event.target as any;\n" +
+            "    const syntheticEvent = new MouseEvent(\"contextmenu\", {\n" +
+            "        bubbles: true,\n" +
+            "        cancelable: true,\n" +
+            "        view: window,\n" +
+            "        button: 2,\n" +
+            "        buttons: 2,\n" +
+            "        clientX: event.clientX,\n" +
+            "        clientY: event.clientY,\n" +
+            "        screenX: event.screenX,\n" +
+            "        screenY: event.screenY\n" +
+            "    });\n" +
+            "    Object.defineProperty(syntheticEvent, \"__discordmaxxerSynthetic\", { value: true });\n" +
+            "    (target && typeof target.dispatchEvent === \"function\" ? target : messageTarget).dispatchEvent(syntheticEvent);\n" +
+            "    return true;\n" +
+            "}\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: preserve native composer callback receiver.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native context-menu callback directly.") ||
+            content.includes("Discordmaxxer: preserve native composer listener.") ||
+            content.includes("Discordmaxxer: leave Discord's composer completely native.") ||
+            (content.includes("native.call(window, event);") && !content.includes("native(event);\n                        event.preventDefault();")),
+        find:
+            "                        native(event);\n" +
+            "                        event.preventDefault();\n" +
+            "                        event.stopImmediatePropagation();",
+        replace:
+            "                        // This callback is normally invoked by EventTarget, so\n" +
+            "                        // preserve its browser listener receiver when routing\n" +
+            "                        // it directly from the capture phase. Its own handler\n" +
+            "                        // owns preventDefault/propagation and the native menu\n" +
+            "                        // lifecycle; duplicating those calls here can leave\n" +
+            "                        // the composer with no menu at all.\n" +
+            "                        native.call(window, event);"
     },
     // Older generated source can retain the compatibility plugin's disabled
     // flags even after the desktop bridge patches have run. Normalize those
@@ -2125,8 +2221,13 @@ const PATCHES = [
     {
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
-        marker: "Discordmaxxer: harden native context menu listeners.",
-        alreadyAppliedWhen: content => content.includes("Discordmaxxer: harden native context menu listeners."),
+        marker: "Discordmaxxer: preserve native composer listener.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native context-menu callback directly.") ||
+            content.includes("Discordmaxxer: install native composer listener wrapper.") ||
+            content.includes("Discordmaxxer: leave Discord's composer completely native.") ||
+            content.includes("Discordmaxxer: route only the composer through Discord's native callback"),
         find:
             "    start() {\n" +
             "        if (shouldAddBackMenus()) {\n" +
@@ -2142,51 +2243,178 @@ const PATCHES = [
             "        }\n" +
             "    },",
         replace:
-            "    // Discordmaxxer: harden native context menu listeners.\n" +
+            "    // Discordmaxxer: leave Discord's composer completely native. This plugin\n" +
+            "    // only installs the selected-message handoff below; it must never call or\n" +
+            "    // replace Discord's editable-field context-menu listener.\n" +
             "    start() {\n" +
-            "        if (!shouldAddComposerMenus()) return;\n" +
-            "        const callbacks = ctxMenuCallbacks as any;\n" +
-            "        const web = callbacks?.contextMenuCallbackWeb;\n" +
-            "        const native = callbacks?.contextMenuCallbackNative;\n" +
-            "        if (typeof web !== \"function\" || typeof native !== \"function\") {\n" +
-            "            console.warn(\"[Discordmaxxer] native context menu callbacks unavailable; keeping Discord web menu path\");\n" +
-            "            this.changedListeners = false;\n" +
-            "            return;\n" +
-            "        }\n" +
+            "        if (!shouldInstallSelectedMessageHandoff()) return;\n" +
             "        try {\n" +
-            "            const router = (event: MouseEvent) => {\n" +
-            "                try {\n" +
-            "                    if (isComposerTarget(event)) native(event);\n" +
-            "                    else web(event);\n" +
-            "                } catch (error) {\n" +
-            "                    console.error(\"[Discordmaxxer] context menu route failed; restoring Discord web menu\", error);\n" +
-            "                    web(event);\n" +
-            "                }\n" +
+            "            const selectedCapture = (event: MouseEvent) => {\n" +
+            "                if (!isComposerTarget(event)) dispatchSelectedMessageContextMenu(event);\n" +
             "            };\n" +
-            "            composerContextMenuRouter = router;\n" +
-            "            window.removeEventListener(\"contextmenu\", web);\n" +
-            "            window.addEventListener(\"contextmenu\", router);\n" +
+            "            selectedMessageContextMenuCapture = selectedCapture;\n" +
+            "            window.addEventListener(\"contextmenu\", selectedCapture, true);\n" +
             "            this.changedListeners = true;\n" +
             "        } catch (error) {\n" +
-            "            console.error(\"[Discordmaxxer] failed to install native context menu path\", error);\n" +
+            "            console.error(\"[Discordmaxxer] failed to install selected-message context menu handoff\", error);\n" +
             "            this.changedListeners = false;\n" +
             "        }\n" +
             "    },\n\n" +
             "    stop() {\n" +
             "        if (!this.changedListeners) return;\n" +
-            "        const callbacks = ctxMenuCallbacks as any;\n" +
-            "        const web = callbacks?.contextMenuCallbackWeb;\n" +
             "        try {\n" +
+            "            if (selectedMessageContextMenuCapture) {\n" +
+            "                window.removeEventListener(\"contextmenu\", selectedMessageContextMenuCapture, true);\n" +
+            "                selectedMessageContextMenuCapture = null;\n" +
+            "            }\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to remove selected-message context menu handoff\", error);\n" +
+            "        }\n" +
+            "        this.changedListeners = false;\n" +
+            "    },"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: route only the composer through Discord's native callback.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native context-menu callback directly.") ||
+            content.includes("Discordmaxxer: route only the composer through Discord's native callback"),
+        find:
+            "    // Discordmaxxer: leave Discord's composer completely native. This plugin\n" +
+            "    // only installs the selected-message handoff below; it must never call or\n" +
+            "    // replace Discord's editable-field context-menu listener.\n" +
+            "    start() {\n" +
+            "        if (!shouldInstallSelectedMessageHandoff()) return;\n" +
+            "        try {\n" +
+            "            const selectedCapture = (event: MouseEvent) => {\n" +
+            "                if (!isComposerTarget(event)) dispatchSelectedMessageContextMenu(event);\n" +
+            "            };\n" +
+            "            selectedMessageContextMenuCapture = selectedCapture;\n" +
+            "            window.addEventListener(\"contextmenu\", selectedCapture, true);\n" +
+            "            this.changedListeners = true;\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to install selected-message context menu handoff\", error);\n" +
+            "            this.changedListeners = false;\n" +
+            "        }\n" +
+            "    },\n\n" +
+            "    stop() {\n" +
+            "        if (!this.changedListeners) return;\n" +
+            "        try {\n" +
+            "            if (selectedMessageContextMenuCapture) {\n" +
+            "                window.removeEventListener(\"contextmenu\", selectedMessageContextMenuCapture, true);\n" +
+            "                selectedMessageContextMenuCapture = null;\n" +
+            "            }\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to remove selected-message context menu handoff\", error);\n" +
+            "        }\n" +
+            "        this.changedListeners = false;\n" +
+            "    },",
+        replace:
+            "    // Discordmaxxer: route only the composer through Discord's native callback\n" +
+            "    // at normal bubble phase. Message and image targets stay on Discord's web\n" +
+            "    // route, while the selected-message handoff below remains independent.\n" +
+            "    start() {\n" +
+            "        if (!shouldInstallSelectedMessageHandoff()) return;\n" +
+            "        try {\n" +
+            "            const callbacks = ctxMenuCallbacks as any;\n" +
+            "            const web = callbacks?.contextMenuCallbackWeb;\n" +
+            "            const native = callbacks?.contextMenuCallbackNative;\n" +
+            "            if (typeof web !== \"function\" || typeof native !== \"function\") {\n" +
+            "                console.warn(\"[Discordmaxxer] native composer callbacks unavailable; keeping Discord web menu path\");\n" +
+            "                this.changedListeners = false;\n" +
+            "                return;\n" +
+            "            }\n\n" +
+            "            const router = (event: MouseEvent) => {\n" +
+            "                try {\n" +
+            "                    if (isComposerTarget(event)) native.call(window, event);\n" +
+            "                    else web.call(window, event);\n" +
+            "                } catch (error) {\n" +
+            "                    console.error(\"[Discordmaxxer] context menu route failed; restoring Discord web menu\", error);\n" +
+            "                    web.call(window, event);\n" +
+            "                }\n" +
+            "            };\n" +
+            "            composerContextMenuRouter = router;\n" +
+            "            window.removeEventListener(\"contextmenu\", web);\n" +
+            "            window.addEventListener(\"contextmenu\", router);\n\n" +
+            "            const selectedCapture = (event: MouseEvent) => {\n" +
+            "                if (!isComposerTarget(event)) dispatchSelectedMessageContextMenu(event);\n" +
+            "            };\n" +
+            "            selectedMessageContextMenuCapture = selectedCapture;\n" +
+            "            window.addEventListener(\"contextmenu\", selectedCapture, true);\n" +
+            "            this.changedListeners = true;\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to install selected-message context menu handoff\", error);\n" +
+            "            this.changedListeners = false;\n" +
+            "        }\n" +
+            "    },\n\n" +
+            "    stop() {\n" +
+            "        if (!this.changedListeners) return;\n" +
+            "        try {\n" +
+            "            const callbacks = ctxMenuCallbacks as any;\n" +
+            "            const web = callbacks?.contextMenuCallbackWeb;\n" +
             "            if (composerContextMenuRouter) {\n" +
             "                window.removeEventListener(\"contextmenu\", composerContextMenuRouter);\n" +
             "                composerContextMenuRouter = null;\n" +
             "            }\n" +
             "            if (typeof web === \"function\") window.addEventListener(\"contextmenu\", web);\n" +
+            "            if (selectedMessageContextMenuCapture) {\n" +
+            "                window.removeEventListener(\"contextmenu\", selectedMessageContextMenuCapture, true);\n" +
+            "                selectedMessageContextMenuCapture = null;\n" +
+            "            }\n" +
             "        } catch (error) {\n" +
-            "            console.error(\"[Discordmaxxer] failed to restore web context menu path\", error);\n" +
+            "            console.error(\"[Discordmaxxer] failed to restore context menu listeners\", error);\n" +
             "        }\n" +
             "        this.changedListeners = false;\n" +
             "    },"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: declare native composer listener state.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("let nativeComposerContextMenuListener: ((event: MouseEvent) => void) | null = null;") ||
+            content.includes("Discordmaxxer: leave Discord's composer completely native."),
+        find: "let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;",
+        replace:
+            "let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;\n" +
+            "// Discordmaxxer: install the native composer callback without replacing the\n" +
+            "// native message/image menu route used elsewhere in the desktop client.\n" +
+            "let nativeComposerContextMenuListener: ((event: MouseEvent) => void) | null = null;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: remove obsolete composer router state.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: install narrow native composer router.") ||
+            !content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"),
+        find: "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;\n",
+        replace: ""
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: use composed-path composer detection.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: use composed-path composer detection."),
+        find:
+            "function isComposerTarget(event: Event) {\n" +
+            "    const target = event.target as any;\n" +
+            "    return !!target && typeof target.closest === \"function\" && Boolean(target.closest('[contenteditable=\"true\"], textarea, input, [role=\"textbox\"]'));\n" +
+            "}\n",
+        replace:
+            "// Discordmaxxer: use composed-path composer detection.\n" +
+            "function eventPathElements(event: Event): any[] {\n" +
+            "    const path = typeof event.composedPath === \"function\" ? event.composedPath() : [event.target];\n" +
+            "    return path.filter((node: any) => node && typeof node.matches === \"function\");\n" +
+            "}\n\n" +
+            "function isComposerTarget(event: Event) {\n" +
+            "    return eventPathElements(event).some((node: any) =>\n" +
+            "        node.isContentEditable === true || node.matches('[contenteditable=\"true\"], [contenteditable=\"\"], textarea, input, [role=\"textbox\"], [data-slate-editor=\"true\"]')\n" +
+            "    );\n" +
+            "}\n"
     },
     // The current incremental source already has the safe attachment-image
     // capture handler, but its old global-listener block does not match the
@@ -2196,7 +2424,17 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: converge native context menu listeners v2.",
-        alreadyAppliedWhen: content => content.includes("composerContextMenuRouter = router;"),
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native context-menu callback directly.") ||
+            content.includes("Discordmaxxer: leave Discord's composer completely native.") ||
+            content.includes("Discordmaxxer: install native composer listener wrapper.") ||
+            content.includes("Discordmaxxer: preserve native composer listener.") ||
+            content.includes("Discordmaxxer: harden native context menu listeners.") ||
+            content.includes("Discordmaxxer: hand off selected message text without replacing Discord's") ||
+            content.includes("composerContextMenuRouter = router;") ||
+            content.includes("composerContextMenuRouter = capture;") ||
+            content.includes("isSelectedTextTarget(event);"),
         find:
             "        if (!shouldAddBackMenus()) return;\n" +
             "        const callbacks = ctxMenuCallbacks as any;\n" +
@@ -2235,7 +2473,7 @@ const PATCHES = [
             "    },",
         replace:
             "        // Discordmaxxer: converge native context menu listeners v2.\n" +
-            "        if (!shouldAddComposerMenus()) return;\n" +
+            "        if (!shouldInstallSelectedMessageHandoff()) return;\n" +
             "        const callbacks = ctxMenuCallbacks as any;\n" +
             "        const web = callbacks?.contextMenuCallbackWeb;\n" +
             "        const native = callbacks?.contextMenuCallbackNative;\n" +
@@ -2287,13 +2525,230 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: route selected text through native context menus.",
-        alreadyAppliedWhen: content => content.includes("isComposerTarget(event) || isSelectedTextTarget(event)"),
+        alreadyAppliedWhen: content =>
+            content.includes("isComposerTarget(event) || isSelectedTextTarget(event)") ||
+            content.includes('window.addEventListener("contextmenu", router, true);') ||
+            content.includes('window.addEventListener("contextmenu", capture, true);') ||
+            content.includes('window.addEventListener("contextmenu", selectedCapture, true);'),
         find:
             "                    if (isComposerTarget(event)) native(event);\n" +
             "                    else web(event);",
         replace:
             "                    if (isComposerTarget(event) || isSelectedTextTarget(event)) native(event);\n" +
             "                    else web(event);"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: keep selected message menus on Discord route.",
+        alreadyAppliedWhen: content =>
+            content.includes("if (isComposerTarget(event)) native(event);\n                    else web(event);") ||
+            content.includes('window.addEventListener("contextmenu", router, true);') ||
+            content.includes('window.addEventListener("contextmenu", capture, true);') ||
+            content.includes('window.addEventListener("contextmenu", selectedCapture, true);'),
+        find:
+            "                    if (isComposerTarget(event) || isSelectedTextTarget(event)) native(event);\n" +
+            "                    else web(event);",
+        replace:
+            "                    // Discordmaxxer: selected message text stays on Discord's full message menu.\n" +
+            "                    if (isComposerTarget(event)) native(event);\n" +
+            "                    else web(event);"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: dispatch selected message native menu directly.",
+        // This legacy patch used to stop Discord's message handler before it
+        // could render the full selected-text action sheet.
+        alreadyAppliedWhen: () => true,
+        find:
+            "                // If Chromium cleared a real selection during the secondary\n" +
+            "                // button handoff, restore it before Discord's own web listener\n" +
+            "                // sees the event. The normal Discord listener is not reliable\n" +
+            "                // for a selected text node in the desktop shell, so explicitly\n" +
+            "                // invoke Discord's own web callback for this one route. Do not\n" +
+            "                // replace the callback or synthesize a second action sheet.\n" +
+            "                if (!isSelectedTextTarget(event) || typeof web !== \"function\") return;\n" +
+            "                try {\n" +
+            "                    web.call(window, event);\n" +
+            "                    event.preventDefault();\n" +
+            "                    event.stopImmediatePropagation();\n" +
+            "                } catch (error) {\n" +
+            "                    console.error(\"[Discordmaxxer] selected message context menu failed; keeping Discord web menu path\", error);\n" +
+            "                }",
+        replace:
+            "                // Discordmaxxer: dispatch selected message text through Discord's native action-sheet callback.\n" +
+            "                    if (!isSelectedTextTarget(event)) return;\n" +
+            "                    try {\n" +
+            "                        native.call(window, event);\n" +
+            "                        event.preventDefault();\n" +
+            "                        event.stopImmediatePropagation();\n" +
+            "                    } catch (error) {\n" +
+            "                        console.error(\"[Discordmaxxer] selected text context menu failed; keeping Discord menu path\", error);\n" +
+            "                    }"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: cache selected text before native menu handoff.",
+        // Chromium's selection cache is not needed once message text is left
+        // to Discord's own handler.
+        alreadyAppliedWhen: () => true,
+        find:
+            "// A selected message must use Chromium/Electron's native text menu so\n" +
+            "// Copy is available. Keep ordinary message/image menus on Discord's\n" +
+            "// normal route, where their existing actions remain intact.\n" +
+            "function isSelectedTextTarget(event: Event) {\n" +
+            "    const selection = window.getSelection?.();\n" +
+            "    if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !selection.toString().trim()) return false;\n" +
+            "    const target = event.target as any;\n" +
+            "    const commonAncestor = selection.getRangeAt(0).commonAncestorContainer as any;\n" +
+            "    const ancestor = commonAncestor?.nodeType === 1 ? commonAncestor : commonAncestor?.parentElement;\n" +
+            "    return !!target && !!ancestor && (target === ancestor || Boolean(target.contains?.(ancestor)) || Boolean(ancestor.contains?.(target)));\n" +
+            "}\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;",
+        replace:
+            "// A selected message must use Chromium/Electron's native text menu so\n" +
+            "// Copy is available. Keep ordinary message/image menus on Discord's\n" +
+            "// normal route, where their existing actions remain intact.\n" +
+            "//\n" +
+            "// Chromium can clear the DOM Selection between the secondary-button press and\n" +
+            "// the bubbling contextmenu event. Cache the range while it is real, then\n" +
+            "// restore it only when the right-click still lands on that selected range.\n" +
+            "// This makes the first right-click reliable without making an old selection\n" +
+            "// turn every later message click into a text menu.\n" +
+            "// Discordmaxxer: cache selected text before native menu handoff.\n" +
+            "type SelectedTextSnapshot = {\n" +
+            "    range: Range;\n" +
+            "    ancestor: Node;\n" +
+            "    capturedAt: number;\n" +
+            "};\n" +
+            "\n" +
+            "const SELECTED_TEXT_SNAPSHOT_MAX_AGE_MS = 1200;\n" +
+            "let selectedTextSnapshot: SelectedTextSnapshot | null = null;\n" +
+            "let selectedTextSnapshotListener: (() => void) | null = null;\n" +
+            "let selectedTextPointerListener: ((event: MouseEvent) => void) | null = null;\n" +
+            "\n" +
+            "function selectionAncestor(selection: Selection): Node | null {\n" +
+            "    if (selection.isCollapsed || selection.rangeCount === 0 || !selection.toString().trim()) return null;\n" +
+            "\n" +
+            "    const commonAncestor = selection.getRangeAt(0).commonAncestorContainer;\n" +
+            "    return commonAncestor.nodeType === 1 ? commonAncestor : commonAncestor.parentElement;\n" +
+            "}\n" +
+            "\n" +
+            "function nodesOverlap(first: Node | null, second: Node | null) {\n" +
+            "    if (!first || !second) return false;\n" +
+            "    return first === second || Boolean((first as any).contains?.(second)) || Boolean((second as any).contains?.(first));\n" +
+            "}\n" +
+            "\n" +
+            "function eventHitsSelection(event: Event, range: Range, ancestor: Node) {\n" +
+            "    const target = event.target as Node | null;\n" +
+            "    if (!target || typeof (target as any).nodeType !== \"number\" || !nodesOverlap(target, ancestor)) return false;\n" +
+            "\n" +
+            "    const mouseEvent = event as MouseEvent;\n" +
+            "    if (typeof mouseEvent.clientX !== \"number\" || typeof mouseEvent.clientY !== \"number\") return true;\n" +
+            "\n" +
+            "    const rects = Array.from(range.getClientRects());\n" +
+            "    if (rects.length === 0) return true;\n" +
+            "    return rects.some(rect =>\n" +
+            "        mouseEvent.clientX >= rect.left && mouseEvent.clientX <= rect.right\n" +
+            "        && mouseEvent.clientY >= rect.top && mouseEvent.clientY <= rect.bottom\n" +
+            "    );\n" +
+            "}\n" +
+            "\n" +
+            "function rememberSelectedText() {\n" +
+            "    const selection = window.getSelection?.();\n" +
+            "    if (!selection) return;\n" +
+            "\n" +
+            "    const ancestor = selectionAncestor(selection);\n" +
+            "    if (!ancestor) return;\n" +
+            "\n" +
+            "    const range = selection.getRangeAt(0);\n" +
+            "    selectedTextSnapshot = {\n" +
+            "        range: range.cloneRange(),\n" +
+            "        ancestor,\n" +
+            "        capturedAt: performance.now()\n" +
+            "    };\n" +
+            "}\n" +
+            "\n" +
+            "function isSelectedTextTarget(event: Event) {\n" +
+            "    const selection = window.getSelection?.();\n" +
+            "    const currentAncestor = selection ? selectionAncestor(selection) : null;\n" +
+            "    if (selection && currentAncestor) {\n" +
+            "        const currentRange = selection.getRangeAt(0);\n" +
+            "        if (eventHitsSelection(event, currentRange, currentAncestor)) {\n" +
+            "            selectedTextSnapshot = {\n" +
+            "                range: currentRange.cloneRange(),\n" +
+            "                ancestor: currentAncestor,\n" +
+            "                capturedAt: performance.now()\n" +
+            "            };\n" +
+            "            return true;\n" +
+            "        }\n" +
+            "    }\n" +
+            "\n" +
+            "    const snapshot = selectedTextSnapshot;\n" +
+            "    if (!snapshot || performance.now() - snapshot.capturedAt > SELECTED_TEXT_SNAPSHOT_MAX_AGE_MS) return false;\n" +
+            "    if (!eventHitsSelection(event, snapshot.range, snapshot.ancestor)) return false;\n" +
+            "\n" +
+            "    try {\n" +
+            "        const restoredSelection = window.getSelection?.();\n" +
+            "        if (!restoredSelection) return false;\n" +
+            "        restoredSelection.removeAllRanges();\n" +
+            "        restoredSelection.addRange(snapshot.range.cloneRange());\n" +
+            "        return Boolean(restoredSelection.toString().trim());\n" +
+            "    } catch (error) {\n" +
+            "        console.warn(\"[Discordmaxxer] could not restore selected text for context menu\", error);\n" +
+            "        selectedTextSnapshot = null;\n" +
+            "        return false;\n" +
+            "    }\n" +
+            "}\n" +
+            "\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: install selected-text context listeners.",
+        alreadyAppliedWhen: () => true,
+        find:
+            "            window.addEventListener(\"contextmenu\", router, true);\n" +
+            "            this.changedListeners = true;",
+        replace:
+            "            window.addEventListener(\"contextmenu\", router, true);\n" +
+            "            // Discordmaxxer: install selected-text context listeners.\n" +
+            "            selectedTextSnapshotListener = () => rememberSelectedText();\n" +
+            "            selectedTextPointerListener = event => {\n" +
+            "                if (event.button === 0) selectedTextSnapshot = null;\n" +
+            "            };\n" +
+            "            document.addEventListener(\"selectionchange\", selectedTextSnapshotListener);\n" +
+            "            document.addEventListener(\"mousedown\", selectedTextPointerListener, true);\n" +
+            "            this.changedListeners = true;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: remove selected-text context listeners.",
+        alreadyAppliedWhen: () => true,
+        find:
+            "            if (composerContextMenuRouter) {\n" +
+            "                window.removeEventListener(\"contextmenu\", composerContextMenuRouter, true);\n" +
+            "                composerContextMenuRouter = null;\n" +
+            "            }",
+        replace:
+            "            if (composerContextMenuRouter) {\n" +
+            "                window.removeEventListener(\"contextmenu\", composerContextMenuRouter, true);\n" +
+            "                composerContextMenuRouter = null;\n" +
+            "            }\n" +
+            "            // Discordmaxxer: remove selected-text context listeners.\n" +
+            "            if (selectedTextSnapshotListener) {\n" +
+            "                document.removeEventListener(\"selectionchange\", selectedTextSnapshotListener);\n" +
+            "                selectedTextSnapshotListener = null;\n" +
+            "            }\n" +
+            "            if (selectedTextPointerListener) {\n" +
+            "                document.removeEventListener(\"mousedown\", selectedTextPointerListener, true);\n" +
+            "                selectedTextPointerListener = null;\n" +
+            "            }\n" +
+            "            selectedTextSnapshot = null;"
     },
     {
         file: "src/plugins/webContextMenus.web/index.ts",
@@ -2334,8 +2789,28 @@ const PATCHES = [
     {
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
+        marker: "Discordmaxxer: migrate image copy to main-process URL handoff.",
+        alreadyAppliedWhen: content => content.includes("await VesktopNative.clipboard.copyImage(url);"),
+        find:
+            "            url = fixImageUrl(url);\n" +
+            "            const response = await fetch(url);\n",
+        replace:
+            "            url = fixImageUrl(url);\n" +
+            "            if (IS_VESKTOP && VesktopNative.clipboard) {\n" +
+            "                try {\n" +
+            "                    await VesktopNative.clipboard.copyImage(url);\n" +
+            "                    return;\n" +
+            "                } catch (nativeUrlError) {\n" +
+            "                    console.warn(\"[Discordmaxxer] native URL image clipboard bridge failed\", nativeUrlError);\n" +
+            "                }\n" +
+            "            }\n" +
+            "            const response = await fetch(url);\n"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
         marker: "Discordmaxxer: enforce image-only copy semantics.",
-        alreadyAppliedWhen: content => content.includes("Discordmaxxer: enforce image-only copy semantics."),
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: enforce image-only copy semantics.") && content.includes("await VesktopNative.clipboard.copyImage(url);"),
         find:
             "    async copyImage(url: string) {\n" +
             "        url = fixImageUrl(url);\n\n" +
@@ -2369,6 +2844,14 @@ const PATCHES = [
             "    async copyImage(url: string) {\n" +
             "        try {\n" +
             "            url = fixImageUrl(url);\n" +
+            "            if (IS_VESKTOP && VesktopNative.clipboard) {\n" +
+            "                try {\n" +
+            "                    await VesktopNative.clipboard.copyImage(url);\n" +
+            "                    return;\n" +
+            "                } catch (nativeUrlError) {\n" +
+            "                    console.warn(\"[Discordmaxxer] native URL image clipboard bridge failed\", nativeUrlError);\n" +
+            "                }\n" +
+            "            }\n" +
             "            const response = await fetch(url);\n" +
             "            if (!response.ok) throw new Error(`Image request failed (${response.status})`);\n" +
             "            let imageData = await response.blob();\n" +
@@ -4363,6 +4846,981 @@ const PATCHES = [
             '        }\n' +
             '    });'
     },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: repair composer router state.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native context-menu callback directly.") ||
+            (content.includes("Discordmaxxer: repair composer router state.") &&
+                (content.includes("let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;") ||
+                    content.includes("Discordmaxxer: install Discord's native callback as a real window listener."))),
+        find:
+            "// Discordmaxxer: install the native composer callback without replacing the\n" +
+            "// native message/image menu route used elsewhere in the desktop client.\n" +
+            "let nativeComposerContextMenuListener: ((event: MouseEvent) => void) | null = null;",
+        replace:
+            "// Discordmaxxer: repair composer router state. The listener installer below\n" +
+            "// must be able to record its bubble-phase router and cleanly restore Discord's\n" +
+            "// original web callback when the plugin stops.\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: install Discord's native callback as a real window listener.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native callback as a real window listener.") &&
+            content.includes('window.addEventListener("contextmenu", native);'),
+        find:
+            "let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;\n" +
+            "// Discordmaxxer: repair composer router state. The listener installer below\n" +
+            "// must be able to record its bubble-phase router and cleanly restore Discord's\n" +
+            "// original web callback when the plugin stops.\n" +
+            "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;",
+        replace:
+            "let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;\n" +
+            "// Discordmaxxer: leave Discord composer listener untouched v2.\n"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: install Discord's native context-menu callback directly.",
+        alreadyAppliedWhen: content =>
+            content.includes("Discordmaxxer: leave Discord composer listener untouched v2.") ||
+            content.includes("Discordmaxxer: install Discord's native context-menu callback directly.") &&
+            content.includes('window.removeEventListener("contextmenu", nativeComposerContextMenuListener);'),
+        find:
+            "    // Discordmaxxer: route only the composer through Discord's native callback\n" +
+            "    // at normal bubble phase. Message and image targets stay on Discord's web\n" +
+            "    // route, while the selected-message handoff below remains independent.\n" +
+            "    start() {\n" +
+            "        if (!shouldInstallSelectedMessageHandoff()) return;\n" +
+            "        try {\n" +
+            "            const callbacks = ctxMenuCallbacks as any;\n" +
+            "            const web = callbacks?.contextMenuCallbackWeb;\n" +
+            "            const native = callbacks?.contextMenuCallbackNative;\n" +
+            "            if (typeof web !== \"function\" || typeof native !== \"function\") {\n" +
+            "                console.warn(\"[Discordmaxxer] native composer callbacks unavailable; keeping Discord web menu path\");\n" +
+            "                this.changedListeners = false;\n" +
+            "                return;\n" +
+            "            }\n\n" +
+            "            const router = (event: MouseEvent) => {\n" +
+            "                try {\n" +
+            "                    if (isComposerTarget(event)) native.call(window, event);\n" +
+            "                    else web.call(window, event);\n" +
+            "                } catch (error) {\n" +
+            "                    console.error(\"[Discordmaxxer] context menu route failed; restoring Discord web menu\", error);\n" +
+            "                    web.call(window, event);\n" +
+            "                }\n" +
+            "            };\n" +
+            "            composerContextMenuRouter = router;\n" +
+            "            window.removeEventListener(\"contextmenu\", web);\n" +
+            "            window.addEventListener(\"contextmenu\", router);\n\n" +
+            "            const selectedCapture = (event: MouseEvent) => {\n" +
+            "                if (!isComposerTarget(event)) dispatchSelectedMessageContextMenu(event);\n" +
+            "            };\n" +
+            "            selectedMessageContextMenuCapture = selectedCapture;\n" +
+            "            window.addEventListener(\"contextmenu\", selectedCapture, true);\n" +
+            "            this.changedListeners = true;\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to install selected-message context menu handoff\", error);\n" +
+            "            this.changedListeners = false;\n" +
+            "        }\n" +
+            "    },\n\n" +
+            "    stop() {\n" +
+            "        if (!this.changedListeners) return;\n" +
+            "        try {\n" +
+            "            const callbacks = ctxMenuCallbacks as any;\n" +
+            "            const web = callbacks?.contextMenuCallbackWeb;\n" +
+            "            if (composerContextMenuRouter) {\n" +
+            "                window.removeEventListener(\"contextmenu\", composerContextMenuRouter);\n" +
+            "                composerContextMenuRouter = null;\n" +
+            "            }\n" +
+            "            if (typeof web === \"function\") window.addEventListener(\"contextmenu\", web);\n" +
+            "            if (selectedMessageContextMenuCapture) {\n" +
+            "                window.removeEventListener(\"contextmenu\", selectedMessageContextMenuCapture, true);\n" +
+            "                selectedMessageContextMenuCapture = null;\n" +
+            "            }\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to restore context menu listeners\", error);\n" +
+            "        }\n" +
+            "        this.changedListeners = false;\n" +
+            "    },",
+        replace:
+            "    // Discordmaxxer: leave Discord composer listener untouched v2.\n" +
+            "    // The selected-message handoff is the only desktop interception here.\n" +
+            "    // Discord's own listener owns editable fields and must not be replaced.\n" +
+            "    start() {\n" +
+            "        if (!shouldInstallSelectedMessageHandoff()) return;\n" +
+            "        try {\n" +
+            "            const selectedCapture = (event: MouseEvent) => {\n" +
+            "                if (!isComposerTarget(event)) dispatchSelectedMessageContextMenu(event);\n" +
+            "            };\n" +
+            "            selectedMessageContextMenuCapture = selectedCapture;\n" +
+            "            window.addEventListener(\"contextmenu\", selectedCapture, true);\n" +
+            "            this.changedListeners = true;\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to install selected-message context menu handoff\", error);\n" +
+            "            this.changedListeners = false;\n" +
+            "        }\n" +
+            "    },\n\n" +
+            "    stop() {\n" +
+            "        if (!this.changedListeners) return;\n" +
+            "        try {\n" +
+            "            if (selectedMessageContextMenuCapture) {\n" +
+            "                window.removeEventListener(\"contextmenu\", selectedMessageContextMenuCapture, true);\n" +
+            "                selectedMessageContextMenuCapture = null;\n" +
+            "            }\n" +
+            "        } catch (error) {\n" +
+            "            console.error(\"[Discordmaxxer] failed to restore context menu listeners\", error);\n" +
+            "        }\n" +
+            "        this.changedListeners = false;\n" +
+            "    },"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: route composer through native listener v4.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: route composer through native listener v4."),
+        find: `let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;
+    // Discordmaxxer: leave Discord composer listener untouched v2.
+    // The selected-message handoff is the only desktop interception here.
+    // Discord's own listener owns editable fields and must not be replaced.
+    start() {
+        if (!shouldInstallSelectedMessageHandoff()) return;
+        try {
+            const selectedCapture = (event: MouseEvent) => {
+                if (!isComposerTarget(event)) dispatchSelectedMessageContextMenu(event);
+            };
+            selectedMessageContextMenuCapture = selectedCapture;
+            window.addEventListener("contextmenu", selectedCapture, true);
+            this.changedListeners = true;
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to install selected-message context menu handoff", error);
+            this.changedListeners = false;
+        }
+    },
+
+    stop() {
+        if (!this.changedListeners) return;
+        try {
+            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to restore context menu listeners", error);
+        }
+        this.changedListeners = false;
+    },`,
+        replace: `let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;
+let nativeComposerMenuListener: ((event: MouseEvent) => void) | null = null;
+
+function isDiscordAttachmentTarget(event: Event) {
+    for (const element of eventPathElements(event)) {
+        const image = element.matches?.("img") ? element : element.closest?.("img");
+        const wrapper = image?.closest?.("[class*='imageWrapper' i]")
+            ?? element.closest?.("[class*='imageWrapper' i]");
+        const originalLink = wrapper?.querySelector?.("a[data-role='img'][href]");
+        const candidates = [
+            image?.currentSrc,
+            image?.src,
+            image?.getAttribute?.("data-src"),
+            image?.getAttribute?.("data-original"),
+            image?.getAttribute?.("data-original-src"),
+            image?.getAttribute?.("data-media-src"),
+            originalLink?.href
+        ];
+
+        if (candidates.some((value: unknown) =>
+            typeof value === "string" &&
+            /(?:cdn\\.discordapp\\.com|media\\.discordapp\\.net|images-ext-1\\.discordapp\\.net)/i.test(value) &&
+            /\\/(?:ephemeral-)?attachments\\//i.test(value)
+        )) return true;
+    }
+
+    return false;
+}
+
+    // Discordmaxxer: route composer through native listener v4.
+    // Discord's native callback must remain an actual window listener boundary.
+    // A direct callback invocation is not equivalent: it does not receive the
+    // browser's listener state that Discord's edit menu relies on. The capture
+    // gate below stops non-composer events and hands those back to Discord's web
+    // callback, while editable fields reach the real native listener unchanged.
+    start() {
+        if (!shouldInstallSelectedMessageHandoff()) return;
+        try {
+            const callbacks = ctxMenuCallbacks as any;
+            const webCallback = callbacks?.contextMenuCallbackWeb;
+            const nativeCallback = callbacks?.contextMenuCallbackNative;
+            if (typeof webCallback !== "function" || typeof nativeCallback !== "function") {
+                console.warn("[Discordmaxxer] native composer callbacks unavailable; keeping Discord web menu path");
+                this.changedListeners = false;
+                return;
+            }
+
+            const gate = (event: MouseEvent) => {
+                // Let Discord's actual native listener receive composer events
+                // and let DMImageContext own real attachment images.
+                if (isComposerTarget(event) || isDiscordAttachmentTarget(event)) return;
+
+                if (dispatchSelectedMessageContextMenu(event)) return;
+
+                // Keep the original Discord web callback for ordinary message,
+                // link, reaction, and channel targets. Calling it here is safe
+                // because that is the callback Discord already used on desktop;
+                // only the native edit callback requires a real listener.
+                event.stopImmediatePropagation();
+                try {
+                    webCallback.call(window, event);
+                } catch (error) {
+                    console.error("[Discordmaxxer] web context menu handoff failed", error);
+                }
+            };
+            selectedMessageContextMenuCapture = gate;
+            nativeComposerMenuListener = nativeCallback;
+            window.removeEventListener("contextmenu", webCallback);
+            // Keep this as a real browser listener. Do not replace it with a
+            // wrapper and call nativeCallback.call(...): Discord's callback
+            // depends on the browser-provided listener boundary.
+            window.addEventListener("contextmenu", nativeCallback);
+            window.addEventListener("contextmenu", gate, true);
+            this.changedListeners = true;
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to install native composer context menu bridge", error);
+            this.changedListeners = false;
+        }
+    },
+
+    stop() {
+        if (!this.changedListeners) return;
+        try {
+            const callbacks = ctxMenuCallbacks as any;
+            const webCallback = callbacks?.contextMenuCallbackWeb;
+            if (nativeComposerMenuListener) {
+                window.removeEventListener("contextmenu", nativeComposerMenuListener);
+                nativeComposerMenuListener = null;
+            }
+            if (typeof webCallback === "function") {
+                window.addEventListener("contextmenu", webCallback);
+            }
+            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to restore context menu listeners", error);
+        }
+        this.changedListeners = false;
+    },`,
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: leave Discord composer and native menus untouched v3.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: leave Discord composer and native menus untouched v3."),
+        find: `    // Discordmaxxer: route composer through native listener v4.
+    // Discord's native callback must remain an actual window listener boundary.
+    // A direct callback invocation is not equivalent: it does not receive the
+    // browser's listener state that Discord's edit menu relies on. The capture
+    // gate below stops non-composer events and hands those back to Discord's web
+    // callback, while editable fields reach the real native listener unchanged.
+    start() {
+        if (!shouldInstallSelectedMessageHandoff()) return;
+        try {
+            const callbacks = ctxMenuCallbacks as any;
+            const webCallback = callbacks?.contextMenuCallbackWeb;
+            const nativeCallback = callbacks?.contextMenuCallbackNative;
+            if (typeof webCallback !== "function" || typeof nativeCallback !== "function") {
+                console.warn("[Discordmaxxer] native composer callbacks unavailable; keeping Discord web menu path");
+                this.changedListeners = false;
+                return;
+            }
+
+            const gate = (event: MouseEvent) => {
+                // Let Discord's actual native listener receive composer events
+                // and let DMImageContext own real attachment images.
+                if (isComposerTarget(event) || isDiscordAttachmentTarget(event)) return;
+
+                if (dispatchSelectedMessageContextMenu(event)) return;
+
+                // Keep the original Discord web callback for ordinary message,
+                // link, reaction, and channel targets. Calling it here is safe
+                // because that is the callback Discord already used on desktop;
+                // only the native edit callback requires a real listener.
+                event.stopImmediatePropagation();
+                try {
+                    webCallback.call(window, event);
+                } catch (error) {
+                    console.error("[Discordmaxxer] web context menu handoff failed", error);
+                }
+            };
+            selectedMessageContextMenuCapture = gate;
+            nativeComposerMenuListener = nativeCallback;
+            window.removeEventListener("contextmenu", webCallback);
+            // Keep this as a real browser listener. Do not replace it with a
+            // wrapper and call nativeCallback.call(...): Discord's callback
+            // depends on the browser-provided listener boundary.
+            window.addEventListener("contextmenu", nativeCallback);
+            window.addEventListener("contextmenu", gate, true);
+            this.changedListeners = true;
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to install native composer context menu bridge", error);
+            this.changedListeners = false;
+        }
+    },
+
+    stop() {
+        if (!this.changedListeners) return;
+        try {
+            const callbacks = ctxMenuCallbacks as any;
+            const webCallback = callbacks?.contextMenuCallbackWeb;
+            if (nativeComposerMenuListener) {
+                window.removeEventListener("contextmenu", nativeComposerMenuListener);
+                nativeComposerMenuListener = null;
+            }
+            if (typeof webCallback === "function") {
+                window.addEventListener("contextmenu", webCallback);
+            }
+            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to restore context menu listeners", error);
+        }
+        this.changedListeners = false;
+    },`,
+        replace: `    // Discordmaxxer: leave Discord composer and native menus untouched v3.
+    // The selected-message handoff is the only desktop interception here.
+    // Discord's own listeners own editable fields, attachments, and ordinary
+    // menus; replacing either global context-menu listener breaks the composer.
+    start() {
+        if (!shouldInstallSelectedMessageHandoff()) return;
+        try {
+            const gate = (event: MouseEvent) => {
+                // Let Discord's own listeners receive composer and attachment
+                // events. DMImageContext owns the desktop image menu route.
+                if (isComposerTarget(event) || isDiscordAttachmentTarget(event)) return;
+                dispatchSelectedMessageContextMenu(event);
+            };
+            selectedMessageContextMenuCapture = gate;
+            window.addEventListener("contextmenu", gate, true);
+            this.changedListeners = true;
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to install selected-message context menu handoff", error);
+            this.changedListeners = false;
+        }
+    },
+
+    stop() {
+        if (!this.changedListeners) return;
+        try {
+            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to remove selected-message context menu handoff", error);
+        }
+        this.changedListeners = false;
+    },`,
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: define targeted native composer dispatch v5.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: define targeted native composer dispatch v5."),
+        find: "export default definePlugin({\n",
+        replace: `// Discordmaxxer: define targeted native composer dispatch v5.
+// Keep Discord's native edit menu on a real EventTarget listener boundary
+// without replacing the web listener for ordinary message/image menus.
+function dispatchNativeComposerContextMenu(event: MouseEvent) {
+    if ((event as any).__discordmaxxerNativeComposer) return false;
+
+    const callbacks = ctxMenuCallbacks as any;
+    const webCallback = callbacks?.contextMenuCallbackWeb;
+    const nativeCallback = callbacks?.contextMenuCallbackNative;
+    const target = event.target as any;
+    if (typeof webCallback !== "function" || typeof nativeCallback !== "function" || !target || typeof target.dispatchEvent !== "function") {
+        return false;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    let delivered = false;
+    window.removeEventListener("contextmenu", webCallback);
+    window.addEventListener("contextmenu", nativeCallback);
+    try {
+        const syntheticEvent = new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            button: 2,
+            buttons: 2,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            screenX: event.screenX,
+            screenY: event.screenY,
+            ctrlKey: event.ctrlKey,
+            shiftKey: event.shiftKey,
+            altKey: event.altKey,
+            metaKey: event.metaKey
+        });
+        Object.defineProperty(syntheticEvent, "__discordmaxxerNativeComposer", { value: true });
+        target.dispatchEvent(syntheticEvent);
+        delivered = true;
+    } catch (error) {
+        console.error("[Discordmaxxer] native composer context menu dispatch failed", error);
+    } finally {
+        window.removeEventListener("contextmenu", nativeCallback);
+        window.addEventListener("contextmenu", webCallback);
+    }
+    return delivered;
+}
+
+export default definePlugin({
+`,
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: route composer through targeted native listener v5.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: route composer through targeted native listener v5."),
+        find: `    // Discordmaxxer: leave Discord composer and native menus untouched v3.
+    // The selected-message handoff is the only desktop interception here.
+    // Discord's own listeners own editable fields, attachments, and ordinary
+    // menus; replacing either global context-menu listener breaks the composer.
+    start() {
+        if (!shouldInstallSelectedMessageHandoff()) return;
+        try {
+            const gate = (event: MouseEvent) => {
+                // Let Discord's own listeners receive composer and attachment
+                // events. DMImageContext owns the desktop image menu route.
+                if (isComposerTarget(event) || isDiscordAttachmentTarget(event)) return;
+                dispatchSelectedMessageContextMenu(event);
+            };
+            selectedMessageContextMenuCapture = gate;
+            window.addEventListener("contextmenu", gate, true);
+            this.changedListeners = true;
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to install selected-message context menu handoff", error);
+            this.changedListeners = false;
+        }
+    },
+
+    stop() {
+        if (!this.changedListeners) return;
+        try {
+            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to remove selected-message context menu handoff", error);
+        }
+        this.changedListeners = false;
+    },`,
+        replace: `    // Discordmaxxer: route composer through targeted native listener v5.
+    // Discord's web context-menu listener remains installed for ordinary
+    // message, link, reaction, and attachment targets. For the composer only,
+    // dispatchNativeComposerContextMenu temporarily uses Discord's native
+    // listener on a synthetic event at the composer target.
+    start() {
+        if (!shouldInstallSelectedMessageHandoff()) return;
+        try {
+            const gate = (event: MouseEvent) => {
+                if (isComposerTarget(event)) {
+                    dispatchNativeComposerContextMenu(event);
+                    return;
+                }
+                // Let Discord's own listeners receive attachment events.
+                // DMImageContext owns the desktop image menu route.
+                if (isDiscordAttachmentTarget(event)) return;
+                dispatchSelectedMessageContextMenu(event);
+            };
+            selectedMessageContextMenuCapture = gate;
+            window.addEventListener("contextmenu", gate, true);
+            this.changedListeners = true;
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to install selected-message context menu handoff", error);
+            this.changedListeners = false;
+        }
+    },
+
+    stop() {
+        if (!this.changedListeners) return;
+        try {
+            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+        } catch (error) {
+            console.error("[Discordmaxxer] failed to remove selected-message context menu handoff", error);
+        }
+        this.changedListeners = false;
+    },`,
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: enable desktop native composer patches v5.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: enable desktop native composer patches v5."),
+        find: "const shouldAddComposerMenus = () => !IS_DISCORD_DESKTOP && !IS_VESKTOP && settings.store.addBack;",
+        replace: "// Discordmaxxer: enable desktop native composer patches v5.\nconst shouldAddComposerMenus = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy import v6.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy import v6."),
+        find: "import { ComponentDispatch } from \"@webpack/common\";\n",
+        replace: "// Discordmaxxer: selected-message copy import v6.\nimport { ComponentDispatch, React } from \"@webpack/common\";\n"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy dismissal v9.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy dismissal v9."),
+        find: "// Discordmaxxer: selected-message copy import v6.\nimport { ComponentDispatch, React } from \"@webpack/common\";\n",
+        replace: "// Discordmaxxer: selected-message copy import v6.\n// Discordmaxxer: selected-message copy dismissal v9.\nimport { ComponentDispatch, ContextMenuApi, React } from \"@webpack/common\";\n"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy handoff v6.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy handoff v6."),
+        find: `function dispatchSelectedMessageContextMenu(event: MouseEvent) {
+    const messageTarget = selectedMessageTarget(event);
+    const selection = window.getSelection?.();
+    if (!messageTarget || !selection || selection.isCollapsed || !selection.toString().trim()) return false;
+
+    // Discord's renderer treats a real DOM selection as its text-selection
+    // toolbar path. Collapse it only for the synthetic contextmenu event so
+    // the normal message action sheet (including Copy Text) is selected.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    selection.removeAllRanges();
+
+    const target = event.target as any;
+    const syntheticEvent = new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: 2,
+        buttons: 2,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        screenX: event.screenX,
+        screenY: event.screenY
+    });
+    Object.defineProperty(syntheticEvent, "__discordmaxxerSynthetic", { value: true });
+    (target && typeof target.dispatchEvent === "function" ? target : messageTarget).dispatchEvent(syntheticEvent);
+    return true;
+}`,
+        replace: `// Discordmaxxer: selected-message copy handoff v6.
+// Discord's normal message menu is still used, but its Copy Text action must
+// receive the substring that was selected before the synthetic menu event.
+let pendingSelectedMessageCopy: { text: string; expiresAt: number } | null = null;
+
+function findCopyTextSlot(children: any[]): { group: any[]; index: number } | null {
+    for (let index = 0; index < children.length; index++) {
+        const child = children[index];
+        if (!child) continue;
+        if (child?.props?.id === "copy-text") return { group: children, index };
+
+        const nested = child?.props?.children;
+        if (!nested) continue;
+        const nestedChildren = Array.isArray(nested) ? nested : [nested];
+        if (!Array.isArray(nested)) child.props.children = nestedChildren;
+        const found = findCopyTextSlot(nestedChildren);
+        if (found) return found;
+    }
+    return null;
+}
+
+const selectedMessageContextMenuPatch = (children: any[]) => {
+    const pending = pendingSelectedMessageCopy;
+    if (!pending) return;
+    if (pending.expiresAt <= Date.now()) {
+        pendingSelectedMessageCopy = null;
+        return;
+    }
+
+    const slot = findCopyTextSlot(children);
+    if (!slot) return;
+
+    // Capture the text in the action closure, then clear the shared handoff so
+    // a later unrelated message menu can never reuse an old selection.
+    pendingSelectedMessageCopy = null;
+    const copyItem = slot.group[slot.index];
+    if (!copyItem || !React.isValidElement(copyItem)) return;
+    slot.group[slot.index] = React.cloneElement(copyItem, {
+        action: () => copyToClipboard(pending.text)
+    });
+};
+
+function dispatchSelectedMessageContextMenu(event: MouseEvent) {
+    const messageTarget = selectedMessageTarget(event);
+    const selection = window.getSelection?.();
+    const selectedText = selection?.toString() ?? "";
+    if (!messageTarget || !selection || selection.isCollapsed || !selectedText.trim()) return false;
+
+    // Discord's renderer treats a real DOM selection as its text-selection
+    // toolbar path. Save the exact selected text before collapsing it so the
+    // normal message action sheet can remain visible without copying the full
+    // paragraph.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const pending = { text: selectedText, expiresAt: Date.now() + 5000 };
+    pendingSelectedMessageCopy = pending;
+    window.setTimeout(() => {
+        if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+    }, 5000);
+    selection.removeAllRanges();
+
+    const target = event.target as any;
+    const syntheticEvent = new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: 2,
+        buttons: 2,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        screenX: event.screenX,
+        screenY: event.screenY
+    });
+    Object.defineProperty(syntheticEvent, "__discordmaxxerSynthetic", { value: true });
+    try {
+        (target && typeof target.dispatchEvent === "function" ? target : messageTarget).dispatchEvent(syntheticEvent);
+    } catch (error) {
+        if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+        throw error;
+    }
+    return true;
+}`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: register selected-message copy menu v6.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: register selected-message copy menu v6."),
+        find: "    settings,",
+        replace: `    settings,
+
+    // Discordmaxxer: register selected-message copy menu v6.
+    contextMenus: {
+        message: selectedMessageContextMenuPatch
+    },
+`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy finder v7.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy finder v7."),
+        find: `        if (child?.props?.id === "copy-text") return { group: children, index };`,
+        replace: `        // Discordmaxxer: selected-message copy finder v7.
+        if (
+            child?.props?.id === "copy-text" ||
+            child?.props?.aria-label === "Copy Text" ||
+            child?.props?.label === "Copy Text"
+        ) return { group: children, index };`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy action v8.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy action v8."),
+        find: `    // Capture the text in the action closure, then clear the shared handoff so
+    // a later unrelated message menu can never reuse an old selection.
+    pendingSelectedMessageCopy = null;
+    const copyItem = slot.group[slot.index];
+    if (!copyItem || !React.isValidElement(copyItem)) return;
+    slot.group[slot.index] = React.cloneElement(copyItem, {
+        action: () => copyToClipboard(pending.text)
+    });`,
+        replace: `    const copyItem = slot.group[slot.index];
+    if (!copyItem || !React.isValidElement(copyItem)) return;
+    // Discordmaxxer: selected-message copy action v8.
+    const selectedText = pending.text;
+    const nativeAction = copyItem.props?.action;
+    slot.group[slot.index] = React.cloneElement(copyItem, {
+        action: (...args: any[]) => {
+            if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+            const applySelectedCopy = () => {
+                window.setTimeout(() => void copyToClipboard(selectedText), 0);
+            };
+
+            let result: unknown;
+            try {
+                result = typeof nativeAction === "function" ? nativeAction(...args) : undefined;
+            } catch (error) {
+                applySelectedCopy();
+                throw error;
+            }
+
+            // Preserve Discord's original action so its menu-dismissal path
+            // still runs, then overwrite any native full-message copy with the
+            // exact substring the user selected.
+            Promise.resolve(result).then(applySelectedCopy, applySelectedCopy);
+            return result;
+        }
+    });`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy dismissal helpers v9.",
+        alreadyAppliedWhen: content => content.includes("function finishSelectedMessageCopy"),
+        find: `// Discordmaxxer: selected-message copy DOM fallback v8.
+function selectedMessageCopyMenuItem`,
+        replace: `// Discordmaxxer: selected-message copy dismissal helpers v9.
+const selectedMessageCopyActionsStarted = new WeakSet<object>();
+const selectedMessageCopyHandled = new WeakSet<object>();
+
+function finishSelectedMessageCopy(pending: { text: string; expiresAt: number }) {
+    if (selectedMessageCopyHandled.has(pending)) return;
+    selectedMessageCopyHandled.add(pending);
+    if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+    window.setTimeout(() => {
+        void copyToClipboard(pending.text);
+        // The native action normally closes the menu, but some Discord menu
+        // variants only run the copy callback. Close explicitly after the
+        // action has had a chance to run so the popout cannot be left behind.
+        try {
+            ContextMenuApi.closeContextMenu();
+        } catch {
+            // ContextMenuApi can be unavailable during renderer startup.
+        }
+    }, 0);
+}
+
+// Discordmaxxer: selected-message copy DOM fallback v8.
+function selectedMessageCopyMenuItem`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy action dismissal v9.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy action dismissal v9."),
+        find: `    // Discordmaxxer: selected-message copy action v8.
+    const selectedText = pending.text;
+    const nativeAction = copyItem.props?.action;
+    slot.group[slot.index] = React.cloneElement(copyItem, {
+        action: (...args: any[]) => {
+            if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+            const applySelectedCopy = () => {
+                window.setTimeout(() => void copyToClipboard(selectedText), 0);
+            };
+
+            let result: unknown;
+            try {
+                result = typeof nativeAction === "function" ? nativeAction(...args) : undefined;
+            } catch (error) {
+                applySelectedCopy();
+                throw error;
+            }
+
+            // Preserve Discord's original action so its menu-dismissal path
+            // still runs, then overwrite any native full-message copy with the
+            // exact substring the user selected.
+            Promise.resolve(result).then(applySelectedCopy, applySelectedCopy);
+            return result;
+        }
+    });`,
+        replace: `    // Discordmaxxer: selected-message copy action dismissal v9.
+    const nativeAction = copyItem.props?.action;
+    slot.group[slot.index] = React.cloneElement(copyItem, {
+        action: (...args: any[]) => {
+            selectedMessageCopyActionsStarted.add(pending);
+            const applySelectedCopy = () => finishSelectedMessageCopy(pending);
+
+            let result: unknown;
+            try {
+                result = typeof nativeAction === "function" ? nativeAction(...args) : undefined;
+            } catch (error) {
+                applySelectedCopy();
+                throw error;
+            }
+
+            // Preserve Discord's original action so its menu-dismissal path
+            // still runs, then overwrite any native full-message copy with the
+            // exact substring the user selected.
+            Promise.resolve(result).then(applySelectedCopy, applySelectedCopy);
+            return result;
+        }
+    });`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy DOM fallback v8.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy DOM fallback v8."),
+        find: `};
+
+function dispatchSelectedMessageContextMenu`,
+        replace: `};
+
+// Discordmaxxer: selected-message copy DOM fallback v8.
+function selectedMessageCopyMenuItem(event: Event): HTMLElement | null {
+    for (const element of eventPathElements(event)) {
+        const id = element.getAttribute?.("id");
+        const ariaLabel = element.getAttribute?.("aria-label");
+        const text = (element.textContent ?? "").replace(/\\s+/g, " ").trim();
+        const role = element.getAttribute?.("role");
+        if (
+            id === "copy-text" ||
+            ariaLabel === "Copy Text" ||
+            (text === "Copy Text" && (role === "menuitem" || role === "option" || element.closest?.('[role="menu"]')))
+        ) return element;
+    }
+    return null;
+}
+
+function dispatchSelectedMessageCopyClick(event: MouseEvent) {
+    const pending = pendingSelectedMessageCopy;
+    if (!pending) return;
+    if (pending.expiresAt <= Date.now()) {
+        pendingSelectedMessageCopy = null;
+        return;
+    }
+    if (!selectedMessageCopyMenuItem(event)) return;
+
+    // Do not consume the click. Discord's menu item owns dismissal, and
+    // stopping propagation leaves the action sheet open even though the
+    // clipboard write succeeded. The React patch above normally performs the
+    // selected-text write; this delayed fallback handles menu variants that
+    // are not patchable and overwrites a native full-message copy after its
+    // own handler has finished.
+    const selectedText = pending.text;
+    window.setTimeout(() => {
+        if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+        void copyToClipboard(selectedText);
+    }, 0);
+}
+
+function dispatchSelectedMessageContextMenu`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy DOM dismissal v9.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy DOM dismissal v9."),
+        find: `    // Do not consume the click. Discord's menu item owns dismissal, and
+    // stopping propagation leaves the action sheet open even though the
+    // clipboard write succeeded. The React patch above normally performs the
+    // selected-text write; this delayed fallback handles menu variants that
+    // are not patchable and overwrites a native full-message copy after its
+    // own handler has finished.
+    const selectedText = pending.text;
+    window.setTimeout(() => {
+        if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+        void copyToClipboard(selectedText);
+    }, 0);`,
+        replace: `    // Discordmaxxer: selected-message copy DOM dismissal v9.
+    // Do not consume the click. Discord's menu item owns dismissal, and
+    // stopping propagation leaves the action sheet open even though the
+    // clipboard write succeeded. The React patch above normally performs the
+    // selected-text write; this delayed fallback handles menu variants that
+    // are not patchable and overwrites a native full-message copy after its
+    // own handler has finished.
+    window.setTimeout(() => {
+        if (selectedMessageCopyActionsStarted.has(pending)) return;
+        finishSelectedMessageCopy(pending);
+    }, 0);`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy handoff TTL v7.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy handoff TTL v7."),
+        find: `    const pending = { text: selectedText, expiresAt: Date.now() + 5000 };
+    pendingSelectedMessageCopy = pending;
+    window.setTimeout(() => {
+        if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+    }, 5000);`,
+        replace: `    // Discordmaxxer: selected-message copy handoff TTL v7.
+    const pending = { text: selectedText, expiresAt: Date.now() + 10000 };
+    pendingSelectedMessageCopy = pending;
+    window.setTimeout(() => {
+        if (pendingSelectedMessageCopy === pending) pendingSelectedMessageCopy = null;
+    }, 10000);`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy click capture v7.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy click capture v7."),
+        find: `let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;`,
+        replace: `// Discordmaxxer: selected-message copy click capture v7.
+let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;
+let selectedMessageCopyClickCapture: ((event: MouseEvent) => void) | null = null;`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: selected-message copy menu ids v7.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: selected-message copy menu ids v7."),
+        find: `    // Discordmaxxer: register selected-message copy menu v6.
+    contextMenus: {
+        message: selectedMessageContextMenuPatch
+    },`,
+        replace: `    // Discordmaxxer: register selected-message copy menu v6.
+    // Discordmaxxer: selected-message copy menu ids v7.
+    contextMenus: {
+        message: selectedMessageContextMenuPatch,
+        "message-actions": selectedMessageContextMenuPatch
+    },`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: install selected-message copy click capture v7.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: install selected-message copy click capture v7."),
+        find: `            selectedMessageContextMenuCapture = gate;
+            window.addEventListener("contextmenu", gate, true);
+            this.changedListeners = true;`,
+        replace: `            // Discordmaxxer: install selected-message copy click capture v7.
+            selectedMessageContextMenuCapture = gate;
+            window.addEventListener("contextmenu", gate, true);
+            selectedMessageCopyClickCapture = dispatchSelectedMessageCopyClick;
+            document.addEventListener("click", selectedMessageCopyClickCapture, true);
+            this.changedListeners = true;`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: remove selected-message copy click capture v7.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: remove selected-message copy click capture v7."),
+        find: `            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }`,
+        replace: `            if (selectedMessageContextMenuCapture) {
+                window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);
+                selectedMessageContextMenuCapture = null;
+            }
+            if (selectedMessageCopyClickCapture) {
+                // Discordmaxxer: remove selected-message copy click capture v7.
+                document.removeEventListener("click", selectedMessageCopyClickCapture, true);
+                selectedMessageCopyClickCapture = null;
+            }`
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: remove obsolete native composer callback mapping.",
+        alreadyAppliedWhen: content => !content.includes("let nativeComposerMenuListener: ((event: MouseEvent) => void) | null = null;"),
+        find: `let nativeComposerMenuListener: ((event: MouseEvent) => void) | null = null;
+`,
+        replace: "",
+    },
 ];
 
 let patched = 0;
@@ -4414,6 +5872,25 @@ for (const p of PATCHES) {
         p.allowOnStable &&
         p.marker?.startsWith("Discordmaxxer: stable-safe") &&
         stableBetterFoldersFinalized
+    ) {
+        skipped++;
+        continue;
+    }
+
+    // The v3 capture-only route (or the v5 targeted native composer route) is
+    // the converged WebContextMenus implementation. Once either is present,
+    // historical context-menu patches must not run again: their old find
+    // strings are intentionally absent and would otherwise turn a clean,
+    // idempotent rebuild into strict-mode warnings. The v5 convergence patch
+    // is the one exception because it upgrades an existing v3 source tree.
+    if (
+        p.file === "src/plugins/webContextMenus.web/index.ts" &&
+        (content.includes("Discordmaxxer: leave Discord composer and native menus untouched v3.") ||
+            content.includes("Discordmaxxer: route composer through targeted native listener v5.")) &&
+        p.marker !== "Discordmaxxer: route composer through targeted native listener v5." &&
+        p.marker !== "Discordmaxxer: define targeted native composer dispatch v5." &&
+        p.marker !== "Discordmaxxer: enable desktop native composer patches v5." &&
+        !p.marker?.includes("selected-message copy")
     ) {
         skipped++;
         continue;

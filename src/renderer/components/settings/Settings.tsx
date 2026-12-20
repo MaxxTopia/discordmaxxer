@@ -68,8 +68,8 @@ const SettingsOptions: Record<string, Array<BooleanSetting | SettingsComponent>>
             key: "screensharePerWindowAudio",
             title: "Isolated application audio (anti-echo)",
             description:
-                "When enabled, Discordmaxxer tries to capture audio exclusively from the shared application so callers do not hear their own voices or other desktop sounds. If native capture is unavailable, it keeps normal Discord share audio so the stream still works. When sharing a whole screen, system audio is shared. Requires an app restart if changed.",
-            defaultValue: false,
+                "For application-window shares, captures only the selected app's audio so callers do not hear their own voices. It is on by default; if native capture is unavailable, the share continues video-only instead of leaking call audio. Whole-screen shares use the normal system-audio path. Takes effect on the next share.",
+            defaultValue: true,
             invisible: () => !isWindows
         }
     ],

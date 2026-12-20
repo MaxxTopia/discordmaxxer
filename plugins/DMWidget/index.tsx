@@ -138,10 +138,10 @@ interface WidgetIdentity {
     configId: string;
     heroAssetKey: string; // last uploaded hero asset, so refreshes reuse it
     heroImageUrl: string; // per-slot hero source URL (so each slot keeps its own image + preview)
-    appIconUrl: string;   // per-slot app-icon URL (so a FN slot can wear an F logo, Valorant its own)
-    rankIconKey: string;  // uploaded rank-badge asset for the current-rank stat cell
+    appIconUrl: string; // per-slot app-icon URL (so a FN slot can wear an F logo, Valorant its own)
+    rankIconKey: string; // uploaded rank-badge asset for the current-rank stat cell
     rankIconName: string; // the rank name that badge is for (skip re-upload until it changes)
-    peakIconKey: string;  // uploaded rank-badge asset for the peak-rank stat cell
+    peakIconKey: string; // uploaded rank-badge asset for the peak-rank stat cell
     peakIconName: string;
     widgetStyle?: string;
     widgetStyleSource?: "local" | "remote" | "default";
@@ -150,8 +150,43 @@ interface WidgetIdentity {
     topLayout?: "hero" | "contained";
     bottomLayout?: "stats" | "progress";
 }
-const EMPTY_IDENTITY: WidgetIdentity = { appId: "", configId: "", heroAssetKey: "", heroImageUrl: "", appIconUrl: "", rankIconKey: "", rankIconName: "", peakIconKey: "", peakIconName: "", vanillaSkinAssetKey: "" };
-const parseId = (raw: any): WidgetIdentity => ({ appId: String(raw?.appId ?? ""), configId: String(raw?.configId ?? ""), heroAssetKey: String(raw?.heroAssetKey ?? ""), heroImageUrl: String(raw?.heroImageUrl ?? ""), appIconUrl: String(raw?.appIconUrl ?? ""), rankIconKey: String(raw?.rankIconKey ?? ""), rankIconName: String(raw?.rankIconName ?? ""), peakIconKey: String(raw?.peakIconKey ?? ""), peakIconName: String(raw?.peakIconName ?? ""), widgetStyle: typeof raw?.widgetStyle === "string" ? raw.widgetStyle : undefined, widgetStyleSource: raw?.widgetStyleSource === "local" || raw?.widgetStyleSource === "remote" || raw?.widgetStyleSource === "default" ? raw.widgetStyleSource : undefined, widgetStyleUpdatedAt: Number.isSafeInteger(raw?.widgetStyleUpdatedAt) && raw.widgetStyleUpdatedAt >= 0 ? raw.widgetStyleUpdatedAt : undefined, vanillaSkinAssetKey: typeof raw?.vanillaSkinAssetKey === "string" ? raw.vanillaSkinAssetKey : undefined, topLayout: raw?.topLayout === "hero" || raw?.topLayout === "contained" ? raw.topLayout : undefined, bottomLayout: raw?.bottomLayout === "stats" || raw?.bottomLayout === "progress" ? raw.bottomLayout : undefined });
+const EMPTY_IDENTITY: WidgetIdentity = {
+    appId: "",
+    configId: "",
+    heroAssetKey: "",
+    heroImageUrl: "",
+    appIconUrl: "",
+    rankIconKey: "",
+    rankIconName: "",
+    peakIconKey: "",
+    peakIconName: "",
+    vanillaSkinAssetKey: ""
+};
+const parseId = (raw: any): WidgetIdentity => ({
+    appId: String(raw?.appId ?? ""),
+    configId: String(raw?.configId ?? ""),
+    heroAssetKey: String(raw?.heroAssetKey ?? ""),
+    heroImageUrl: String(raw?.heroImageUrl ?? ""),
+    appIconUrl: String(raw?.appIconUrl ?? ""),
+    rankIconKey: String(raw?.rankIconKey ?? ""),
+    rankIconName: String(raw?.rankIconName ?? ""),
+    peakIconKey: String(raw?.peakIconKey ?? ""),
+    peakIconName: String(raw?.peakIconName ?? ""),
+    widgetStyle: typeof raw?.widgetStyle === "string" ? raw.widgetStyle : undefined,
+    widgetStyleSource:
+        raw?.widgetStyleSource === "local" ||
+        raw?.widgetStyleSource === "remote" ||
+        raw?.widgetStyleSource === "default"
+            ? raw.widgetStyleSource
+            : undefined,
+    widgetStyleUpdatedAt:
+        Number.isSafeInteger(raw?.widgetStyleUpdatedAt) && raw.widgetStyleUpdatedAt >= 0
+            ? raw.widgetStyleUpdatedAt
+            : undefined,
+    vanillaSkinAssetKey: typeof raw?.vanillaSkinAssetKey === "string" ? raw.vanillaSkinAssetKey : undefined,
+    topLayout: raw?.topLayout === "hero" || raw?.topLayout === "contained" ? raw.topLayout : undefined,
+    bottomLayout: raw?.bottomLayout === "stats" || raw?.bottomLayout === "progress" ? raw.bottomLayout : undefined
+});
 
 // Discord keeps the published widget config remotely, while DMWidget's
 // editor draft (including game IDs and keys) is local. Keep a small, safe
@@ -204,7 +239,9 @@ const accountSlots = makePersistentValue<AccountSlots>("dm-widget-slots-by-accou
     return out;
 });
 // Legacy single-widget store — migrated into a slot on first load.
-const legacyIdentity = makePersistentValue<WidgetIdentity>("dm-widget-identity", EMPTY_IDENTITY, raw => (raw && typeof raw === "object" ? parseId(raw) : null));
+const legacyIdentity = makePersistentValue<WidgetIdentity>("dm-widget-identity", EMPTY_IDENTITY, raw =>
+    raw && typeof raw === "object" ? parseId(raw) : null
+);
 
 let slotsMigrated = false;
 let activeSlotsAccountId = "";
@@ -217,7 +254,7 @@ let activeSlotsAccountId = "";
 function currentUserSafe(): any | null {
     try {
         const getCurrentUser = (UserStore as any)?.getCurrentUser;
-        return typeof getCurrentUser === "function" ? getCurrentUser.call(UserStore) ?? null : null;
+        return typeof getCurrentUser === "function" ? (getCurrentUser.call(UserStore) ?? null) : null;
     } catch (error) {
         console.warn("[DMWidget] current user store unavailable; deferring reconciliation", error);
         return null;
@@ -225,7 +262,9 @@ function currentUserSafe(): any | null {
 }
 
 async function ensureSlots(): Promise<void> {
-    await slots.ready; await accountSlots.ready; await legacyIdentity.ready;
+    await slots.ready;
+    await accountSlots.ready;
+    await legacyIdentity.ready;
 
     const accountId = String(currentUserSafe()?.id ?? "");
     if (accountId && activeSlotsAccountId !== accountId) {
@@ -277,7 +316,8 @@ async function ensureSlots(): Promise<void> {
         if (SNOWFLAKE.test(legacy.appId)) {
             const key = String(safeStore().gameTemplate ?? "none") || "none";
             slots.set({ [key]: legacy });
-            if (activeSlotsAccountId) accountSlots.set({ ...accountSlots.get(), [activeSlotsAccountId]: { [key]: legacy } });
+            if (activeSlotsAccountId)
+                accountSlots.set({ ...accountSlots.get(), [activeSlotsAccountId]: { [key]: legacy } });
         }
     }
 }
@@ -289,7 +329,10 @@ const setSlot = (key: string, v: WidgetIdentity): void => {
 };
 const slotKeyOf = (): string => String(safeStore().gameTemplate ?? "none") || "none";
 // Game slots that currently have a deployed app (for auto-refresh).
-const deployedGameSlots = (): string[] => Object.entries(slots.get()).filter(([k, v]) => (k === "fortnite" || k === "valorant") && SNOWFLAKE.test(v.appId)).map(([k]) => k);
+const deployedGameSlots = (): string[] =>
+    Object.entries(slots.get())
+        .filter(([k, v]) => (k === "fortnite" || k === "valorant") && SNOWFLAKE.test(v.appId))
+        .map(([k]) => k);
 
 const MAX_WIDGET_IMAGE_BYTES = 8 * 1024 * 1024;
 const LOCAL_WIDGET_IMAGE_PREFIX = "dm-widget-local-hero:";
@@ -297,10 +340,15 @@ const widgetImageMime = (blob: Blob): string => {
     const mime = String(blob.type ?? "").toLowerCase();
     if (["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mime)) return mime;
     const name = String((blob as File).name ?? "").toLowerCase();
-    return name.endsWith(".png") ? "image/png"
-        : name.endsWith(".jpg") || name.endsWith(".jpeg") ? "image/jpeg"
-            : name.endsWith(".webp") ? "image/webp"
-                : name.endsWith(".gif") ? "image/gif" : "";
+    return name.endsWith(".png")
+        ? "image/png"
+        : name.endsWith(".jpg") || name.endsWith(".jpeg")
+          ? "image/jpeg"
+          : name.endsWith(".webp")
+            ? "image/webp"
+            : name.endsWith(".gif")
+              ? "image/gif"
+              : "";
 };
 const localWidgetImageKey = (slotKey: string): string => `${LOCAL_WIDGET_IMAGE_PREFIX}${slotKey}`;
 
@@ -320,12 +368,15 @@ async function readWidgetImageBlob(url: string, localFile?: Blob | null, announc
                 try {
                     const bytes = Uint8Array.from(atob(nat.dataBase64), c => c.charCodeAt(0));
                     blob = new Blob([bytes], { type: nat.contentType || "image/png" });
-                } catch { /* fall through */ }
+                } catch {
+                    /* fall through */
+                }
             }
         }
     }
     if (!blob) {
-        if (announce) toast("Couldn't read the hero image. Check the link or choose the file again.", Toasts.Type.MESSAGE, 5000);
+        if (announce)
+            toast("Couldn't read the hero image. Check the link or choose the file again.", Toasts.Type.MESSAGE, 5000);
         return null;
     }
     const ct = widgetImageMime(blob);
@@ -435,14 +486,18 @@ function loadCachedGameStats(): void {
             const raw = safeGetItem(FN_STATS_CACHE_KEY);
             if (raw) fnStats = JSON.parse(raw);
         }
-    } catch { /* ignore storage errors */ }
+    } catch {
+        /* ignore storage errors */
+    }
 }
 
 function saveCachedGameStats(): void {
     try {
         if (valStats) safeSetItem(VAL_STATS_CACHE_KEY, JSON.stringify(valStats));
         if (fnStats) safeSetItem(FN_STATS_CACHE_KEY, JSON.stringify(fnStats));
-    } catch { /* ignore storage errors */ }
+    } catch {
+        /* ignore storage errors */
+    }
 }
 
 loadCachedGameStats();
@@ -546,9 +601,13 @@ function presetHeroUrl(tpl: string, choiceOverride?: string): string {
 function heroUrlFor(tpl: string, id: WidgetIdentity, choiceOverride?: string): string {
     const s = safeStore();
     const custom = String(s.heroImageUrl ?? "").trim();
-    const choice = choiceOverride ?? (tpl === "valorant"
-        ? String(s.valHeroPreset ?? "auto")
-        : tpl === "fortnite" ? String(s.fnHeroPreset ?? "auto") : "custom");
+    const choice =
+        choiceOverride ??
+        (tpl === "valorant"
+            ? String(s.valHeroPreset ?? "auto")
+            : tpl === "fortnite"
+              ? String(s.fnHeroPreset ?? "auto")
+              : "custom");
     // Clean cross-slot leakage
     if (tpl === "fortnite") {
         if (id.heroImageUrl && /valorant-api\.com|valorant/i.test(id.heroImageUrl)) {
@@ -571,9 +630,10 @@ function heroUrlFor(tpl: string, id: WidgetIdentity, choiceOverride?: string): s
     // game default). Do not accidentally carry the previous slot's draft image
     // across when someone switches from Fortnite to Valorant. Custom image URL
     // is the explicit opt-in for the shared URL field.
-    let hero = (tpl === "none" || choice === "custom")
-        ? custom || id.heroImageUrl || DEFAULT_HEROES[tpl] || ""
-        : id.heroImageUrl || DEFAULT_HEROES[tpl] || "";
+    let hero =
+        tpl === "none" || choice === "custom"
+            ? custom || id.heroImageUrl || DEFAULT_HEROES[tpl] || ""
+            : id.heroImageUrl || DEFAULT_HEROES[tpl] || "";
     if (tpl === "fortnite" && /valorant-api\.com|valorant/i.test(hero) && choice !== "custom") {
         hero = DEFAULT_HEROES.fortnite;
     }
@@ -596,7 +656,7 @@ function fortniteStatLines(): string[] {
     const earn = String(s.fnEarnings ?? "").trim() || "$4,440";
     const placement = String(s.fnTopPlacement ?? "").trim();
     const hrs = o.minutesPlayed !== undefined ? Math.round(Number(o.minutesPlayed) / 60) : undefined;
-    const wins = o.wins !== undefined ? fmtNum(o.wins) : (o.wins === 0 ? "0" : "237");
+    const wins = o.wins !== undefined ? fmtNum(o.wins) : o.wins === 0 ? "0" : "237";
     const kd = o.kd !== undefined ? Number(o.kd).toFixed(2) : "3.12";
     const kills = o.kills !== undefined ? fmtNum(o.kills) : "4.2K";
     // Prioritized; take the first 6 that exist. 👑 = Unreal badge, 💵 = green $
@@ -618,12 +678,13 @@ function fortniteStatLines(): string[] {
 // Strip any leading/trailing periods, bullets, or punctuation so pills like
 // "[F] Fort" never render as "[F] .Fort" or "[F] · Fort".
 const sanitizeAppName = (v: string): string =>
-    v.replace(/:/g, " ")
-     .replace(/^[\s.·•:/-]+/, "")
-     .replace(/[\s.·•:/-]+$/, "")
-     .replace(/\s+/g, " ")
-     .trim()
-     .slice(0, 60) || "Widget";
+    v
+        .replace(/:/g, " ")
+        .replace(/^[\s.·•:/-]+/, "")
+        .replace(/[\s.·•:/-]+$/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 60) || "Widget";
 
 // The small header line above the title: "Fort · Ch6 S3" / "Val" / the app name.
 function slotHeader(tpl: string): string {
@@ -661,9 +722,8 @@ function valorantStatLines(): string[] {
 
 // ---- helpers ---------------------------------------------------------------
 function toast(msg: string, type: any = Toasts.Type.SUCCESS, durationMs = 5000) {
-    const kind: LastResultKind = type === Toasts.Type.SUCCESS
-        ? "success"
-        : type === Toasts.Type.FAILURE ? "failure" : "message";
+    const kind: LastResultKind =
+        type === Toasts.Type.SUCCESS ? "success" : type === Toasts.Type.FAILURE ? "failure" : "message";
     setLastResult(msg, kind);
     // Use the same plugin-owned surface as Tournament Mode. Discord's native
     // toast can render as an empty grey marker in some themes, which made the
@@ -672,7 +732,12 @@ function toast(msg: string, type: any = Toasts.Type.SUCCESS, durationMs = 5000) 
 }
 
 async function copyText(t: string): Promise<boolean> {
-    try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+    try {
+        await navigator.clipboard.writeText(t);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function classifyDiscordError(err: any): string {
@@ -690,7 +755,8 @@ const RESERVED_NAME =
 function impersonationError(name: string): string | null {
     if (!name) return "Give your widget app a name first.";
     if (name.length > 60) return "App name is too long (Discord caps it at ~60 chars).";
-    if (RESERVED_NAME.test(name)) return "That name impersonates a real brand/service. Discord disables accounts for this — pick a name you own.";
+    if (RESERVED_NAME.test(name))
+        return "That name impersonates a real brand/service. Discord disables accounts for this — pick a name you own.";
     return null;
 }
 
@@ -751,7 +817,9 @@ function discordApiOrigin(): string {
         // Discord API requests to that origin; use Discord's authenticated API
         // host instead. Preserve canary/PTB when Discord actually loaded there.
         if (/^https:\/\/(?:canary\.|ptb\.)?discord\.com$/i.test(origin)) return origin;
-    } catch { /* use the stable API host */ }
+    } catch {
+        /* use the stable API host */
+    }
     return "https://discord.com";
 }
 
@@ -799,9 +867,8 @@ const apiGet = async (url: string): Promise<any> => {
     if (get) {
         try {
             const response = await get({ url });
-            const nativeBody = response && Object.prototype.hasOwnProperty.call(response, "body")
-                ? response.body
-                : response;
+            const nativeBody =
+                response && Object.prototype.hasOwnProperty.call(response, "body") ? response.body : response;
             // Discord's lazy REST proxy can resolve successfully with an
             // empty/undefined body while its backing module is still being
             // swapped during a profile transition. That is not proof that a
@@ -809,7 +876,7 @@ const apiGet = async (url: string): Promise<any> => {
             // the authenticated fetch path a chance before failing closed.
             if (nativeBody && typeof nativeBody === "object") return nativeBody;
             const direct = await directDiscordGet(url);
-            return direct ?? (nativeBody ?? null);
+            return direct ?? nativeBody ?? null;
         } catch (error) {
             console.warn("[DMWidget] background REST GET skipped; using direct fallback", url, error);
         }
@@ -893,7 +960,9 @@ async function fetchApplicationMetadata(appId: string): Promise<any> {
     let rpc: any = null;
     try {
         rpc = await apiGet(`/applications/${appId}/rpc`);
-    } catch { /* fall through to the canonical application route */ }
+    } catch {
+        /* fall through to the canonical application route */
+    }
 
     // Discord's RPC route is useful for the public card, but newer clients
     // sometimes return a partial RPC object without the application
@@ -924,9 +993,17 @@ async function fetchApplicationMetadata(appId: string): Promise<any> {
 
 function socialSdkBody(appName: string) {
     return {
-        name: appName || "widget", business_email: "widget@maxxtopia.com", game_or_studio_name: appName || "widget",
-        game_or_studio_url: "", email_updates_consent: false, country_or_region: "United States", title_role: "Founder",
-        target_platforms: [], form_type: "Dev Solutions", sfdc_leadsource: "Dev Portal", utm_campaign: "SDK Enable Form"
+        name: appName || "widget",
+        business_email: "widget@maxxtopia.com",
+        game_or_studio_name: appName || "widget",
+        game_or_studio_url: "",
+        email_updates_consent: false,
+        country_or_region: "United States",
+        title_role: "Founder",
+        target_platforms: [],
+        form_type: "Dev Solutions",
+        sfdc_leadsource: "Dev Portal",
+        utm_campaign: "SDK Enable Form"
     };
 }
 
@@ -934,9 +1011,11 @@ function socialSdkBody(appName: string) {
 async function resolveConfigId(appId: string, appName: string): Promise<string> {
     try {
         const list = await apiGet(`/applications/${appId}/widget-configs`);
-        const arr: any[] = Array.isArray(list) ? list : list?.configs ?? [];
+        const arr: any[] = Array.isArray(list) ? list : (list?.configs ?? []);
         if (arr[0]?.config_id) return String(arr[0].config_id);
-    } catch { /* create below */ }
+    } catch {
+        /* create below */
+    }
     const cfg = await apiPost(`/applications/${appId}/widget-configs`, { display_name: appName });
     return String(cfg.config_id ?? cfg.id);
 }
@@ -951,19 +1030,34 @@ async function uploadHeroAsset(appId: string, url: string, localFile?: Blob | nu
     // Clean up any prior hero assets (best effort) so re-deploys don't pile up.
     try {
         const list = await apiGet(`/applications/${appId}/assets`);
-        const arr: any[] = Array.isArray(list) ? list : list?.assets ?? [];
+        const arr: any[] = Array.isArray(list) ? list : (list?.assets ?? []);
         for (const a of arr) {
             const k = String(a.key ?? a.name ?? "");
             const aid = a.id ?? a.asset_id;
-            if (k.startsWith("hero") && aid) { try { await RestAPI.del({ url: `/applications/${appId}/assets/${aid}` }); } catch { /* ignore */ } }
+            if (k.startsWith("hero") && aid) {
+                try {
+                    await RestAPI.del({ url: `/applications/${appId}/assets/${aid}` });
+                } catch {
+                    /* ignore */
+                }
+            }
         }
-    } catch { /* ignore */ }
+    } catch {
+        /* ignore */
+    }
     // Unique key so a leftover asset can never 409 the registration.
     const key = "hero" + Date.now();
-    const slot = await apiPost(`/applications/${appId}/assets/upload`, { filename: `${key}.${ext}`, file_size: blob.size });
+    const slot = await apiPost(`/applications/${appId}/assets/upload`, {
+        filename: `${key}.${ext}`,
+        file_size: blob.size
+    });
     const put = await fetch(slot.upload_url, { method: "PUT", body: blob });
     if (!put.ok) throw new Error("image storage upload failed: HTTP " + put.status);
-    const asset = await apiPost(`/applications/${appId}/assets`, { key, upload_filename: slot.upload_filename, visibility: "public" });
+    const asset = await apiPost(`/applications/${appId}/assets`, {
+        key,
+        upload_filename: slot.upload_filename,
+        visibility: "public"
+    });
     return String(asset?.key ?? key);
 }
 
@@ -977,22 +1071,46 @@ const assetImg = (key: string) => ({ presentation_type: "image", value_type: "ap
 // from valorant-api.com's CORS-open media host; uploadIconAsset's native
 // fallback handles Discord's renderer CSP (same host as the Neon default hero).
 const VAL_TIER_ID: Record<string, number> = {
-    "IRON 1": 3, "IRON 2": 4, "IRON 3": 5,
-    "BRONZE 1": 6, "BRONZE 2": 7, "BRONZE 3": 8,
-    "SILVER 1": 9, "SILVER 2": 10, "SILVER 3": 11,
-    "GOLD 1": 12, "GOLD 2": 13, "GOLD 3": 14,
-    "PLATINUM 1": 15, "PLATINUM 2": 16, "PLATINUM 3": 17,
-    "DIAMOND 1": 18, "DIAMOND 2": 19, "DIAMOND 3": 20,
-    "ASCENDANT 1": 21, "ASCENDANT 2": 22, "ASCENDANT 3": 23,
-    "IMMORTAL 1": 24, "IMMORTAL 2": 25, "IMMORTAL 3": 26,
-    "RADIANT": 27
+    "IRON 1": 3,
+    "IRON 2": 4,
+    "IRON 3": 5,
+    "BRONZE 1": 6,
+    "BRONZE 2": 7,
+    "BRONZE 3": 8,
+    "SILVER 1": 9,
+    "SILVER 2": 10,
+    "SILVER 3": 11,
+    "GOLD 1": 12,
+    "GOLD 2": 13,
+    "GOLD 3": 14,
+    "PLATINUM 1": 15,
+    "PLATINUM 2": 16,
+    "PLATINUM 3": 17,
+    "DIAMOND 1": 18,
+    "DIAMOND 2": 19,
+    "DIAMOND 3": 20,
+    "ASCENDANT 1": 21,
+    "ASCENDANT 2": 22,
+    "ASCENDANT 3": 23,
+    "IMMORTAL 1": 24,
+    "IMMORTAL 2": 25,
+    "IMMORTAL 3": 26,
+    RADIANT: 27
 };
 // Current competitive-tier icon set. If badges ever 404 after a Riot episode
 // rollover, refresh this: GET valorant-api.com/v1/competitivetiers -> last uuid.
 const VAL_TIER_SET = "03621f52-342b-cf4e-4f86-9350a49c6d04";
 function valRankIconUrl(rankName: string): string | null {
-    const id = VAL_TIER_ID[String(rankName ?? "").trim().toUpperCase().replace(/\s+/g, " ")];
-    return id === undefined ? null : `https://media.valorant-api.com/competitivetiers/${VAL_TIER_SET}/${id}/largeicon.png`;
+    const id =
+        VAL_TIER_ID[
+            String(rankName ?? "")
+                .trim()
+                .toUpperCase()
+                .replace(/\s+/g, " ")
+        ];
+    return id === undefined
+        ? null
+        : `https://media.valorant-api.com/competitivetiers/${VAL_TIER_SET}/${id}/largeicon.png`;
 }
 
 // Upload an icon image (rank badge) as a reusable "application_asset" under a
@@ -1011,24 +1129,42 @@ async function uploadIconAsset(appId: string, url: string, keyBase: string): Pro
             try {
                 const bytes = Uint8Array.from(atob(nat.dataBase64), c => c.charCodeAt(0));
                 blob = new Blob([bytes], { type: nat.contentType || "image/png" });
-            } catch { /* fall through */ }
+            } catch {
+                /* fall through */
+            }
         }
     }
     if (!blob) return null;
     const ext = (blob.type || "").includes("jpeg") ? "jpg" : (blob.type || "").includes("webp") ? "webp" : "png";
     try {
         const list = await apiGet(`/applications/${appId}/assets`);
-        const arr: any[] = Array.isArray(list) ? list : list?.assets ?? [];
+        const arr: any[] = Array.isArray(list) ? list : (list?.assets ?? []);
         for (const a of arr) {
-            const k = String(a.key ?? a.name ?? ""); const aid = a.id ?? a.asset_id;
-            if (k.startsWith(keyBase) && aid) { try { await RestAPI.del({ url: `/applications/${appId}/assets/${aid}` }); } catch { /* ignore */ } }
+            const k = String(a.key ?? a.name ?? "");
+            const aid = a.id ?? a.asset_id;
+            if (k.startsWith(keyBase) && aid) {
+                try {
+                    await RestAPI.del({ url: `/applications/${appId}/assets/${aid}` });
+                } catch {
+                    /* ignore */
+                }
+            }
         }
-    } catch { /* ignore */ }
+    } catch {
+        /* ignore */
+    }
     const key = keyBase + Date.now();
-    const slot = await apiPost(`/applications/${appId}/assets/upload`, { filename: `${key}.${ext}`, file_size: blob.size });
+    const slot = await apiPost(`/applications/${appId}/assets/upload`, {
+        filename: `${key}.${ext}`,
+        file_size: blob.size
+    });
     const put = await fetch(slot.upload_url, { method: "PUT", body: blob });
     if (!put.ok) return null;
-    const asset = await apiPost(`/applications/${appId}/assets`, { key, upload_filename: slot.upload_filename, visibility: "public" });
+    const asset = await apiPost(`/applications/${appId}/assets`, {
+        key,
+        upload_filename: slot.upload_filename,
+        visibility: "public"
+    });
     return String(asset?.key ?? key);
 }
 
@@ -1062,16 +1198,31 @@ async function syncValorantRankIcons(slotKey: string): Promise<void> {
     const id = getSlot(slotKey);
     if (!SNOWFLAKE.test(id.appId)) return;
     const o = valStats ?? {};
-    const next = { ...id }; let changed = false;
+    const next = { ...id };
+    let changed = false;
     const rn = String(o.rank ?? "").trim();
     if (rn && rn !== id.rankIconName) {
         const url = valRankIconUrl(rn);
-        if (url) { const k = await uploadIconAsset(id.appId, url, "rankicon"); if (k) { next.rankIconKey = k; next.rankIconName = rn; changed = true; } }
+        if (url) {
+            const k = await uploadIconAsset(id.appId, url, "rankicon");
+            if (k) {
+                next.rankIconKey = k;
+                next.rankIconName = rn;
+                changed = true;
+            }
+        }
     }
     const pn = String(o.peak ?? "").trim();
     if (pn && pn !== id.peakIconName) {
         const url = valRankIconUrl(pn);
-        if (url) { const k = await uploadIconAsset(id.appId, url, "peakicon"); if (k) { next.peakIconKey = k; next.peakIconName = pn; changed = true; } }
+        if (url) {
+            const k = await uploadIconAsset(id.appId, url, "peakicon");
+            if (k) {
+                next.peakIconKey = k;
+                next.peakIconName = pn;
+                changed = true;
+            }
+        }
     }
     if (changed) setSlot(slotKey, next);
 }
@@ -1119,9 +1270,12 @@ function buildSurfaces(tpl: string, imageKey: string | null, opts?: { titleIconK
     // durable across Fortnite / Valorant / Custom and across restarts.
     // If the user picked "hero" (Banner) on the slot or in settings, honor it
     // so the hero image publishes unboxed without a container box.
-    const selectedTopLayout = (savedSlot.topLayout === "hero" || s.topLayout === "hero")
-        ? "hero"
-        : ((savedSlot.topLayout === "contained" || s.topLayout === "contained") ? "contained" : "hero");
+    const selectedTopLayout =
+        savedSlot.topLayout === "hero" || s.topLayout === "hero"
+            ? "hero"
+            : savedSlot.topLayout === "contained" || s.topLayout === "contained"
+              ? "contained"
+              : "hero";
     const selectedBottomLayout = savedSlot.bottomLayout ?? s.bottomLayout;
     const img = imageKey
         ? { presentation_type: "image", value_type: "application_asset", value: imageKey }
@@ -1134,21 +1288,33 @@ function buildSurfaces(tpl: string, imageKey: string | null, opts?: { titleIconK
     // `tpl` (the slot's game template) decides title + stat source, so a slot
     // can be rebuilt independently of whichever template the picker shows.
     const fnMode = tpl === "fortnite" || tpl === "valorant"; // "game mode" (forces stat grid)
-    const title = tpl === "fortnite"
-        ? (getEffectiveFnIgn() || (isDiggyUser() ? "ツDiggyTreeツ" : "Fortnite"))
-        : tpl === "valorant"
-            ? (getEffectiveRiotId().split("#")[0] || (isDiggyUser() ? "ツDiggy ナ" : "Valorant"))
-            : (String(s.widgetTitle ?? "").trim() || "My Widget");
+    const title =
+        tpl === "fortnite"
+            ? getEffectiveFnIgn() || (isDiggyUser() ? "ツDiggyTreeツ" : "Fortnite")
+            : tpl === "valorant"
+              ? getEffectiveRiotId().split("#")[0] || (isDiggyUser() ? "ツDiggy ナ" : "Valorant")
+              : String(s.widgetTitle ?? "").trim() || "My Widget";
 
-    const rawStats = tpl === "fortnite" ? fortniteStatLines()
-        : tpl === "valorant" ? valorantStatLines()
-            : [1, 2, 3, 4, 5, 6].map(i => String(s[`stat${i}`] ?? ""));
+    const rawStats =
+        tpl === "fortnite"
+            ? fortniteStatLines()
+            : tpl === "valorant"
+              ? valorantStatLines()
+              : [1, 2, 3, 4, 5, 6].map(i => String(s[`stat${i}`] ?? ""));
     const stats: Record<string, any> = {};
     let firstStat = "";
     for (let i = 1; i <= 6; i++) {
         const raw = String(rawStats[i - 1] ?? "").trim();
-        let label = "", value = "";
-        if (raw) { const p = raw.indexOf("|"); if (p >= 0) { label = raw.slice(0, p).trim(); value = raw.slice(p + 1).trim(); } else value = raw; if (!firstStat) firstStat = label ? `${label}: ${value}` : value; }
+        let label = "",
+            value = "";
+        if (raw) {
+            const p = raw.indexOf("|");
+            if (p >= 0) {
+                label = raw.slice(0, p).trim();
+                value = raw.slice(p + 1).trim();
+            } else value = raw;
+            if (!firstStat) firstStat = label ? `${label}: ${value}` : value;
+        }
         stats[`stat_${i}`] = { fields: { value: tf(value), label: tf(label) } };
     }
     // Rank badges next to the rank cells (Marvel-Rivals style). Valorant's stat
@@ -1190,17 +1356,41 @@ function buildSurfaces(tpl: string, imageKey: string | null, opts?: { titleIconK
     // publishSurfaces retries WITHOUT it if Discord rejects a title icon.
     const titleFields: any = { text: tf(title) };
     if (opts?.titleIconKey) titleFields.icon = assetImg(opts.titleIconKey);
-    const widget_top = selectedTopLayout === "contained"
-        ? { layout: "widget_top_contained", components: { contained_image: { fields: { image: img } }, title: { fields: titleFields } } }
-        : { layout: "widget_top_hero", components: { hero_image: { fields: { image: img } }, title: { fields: titleFields } } };
+    const widget_top =
+        selectedTopLayout === "contained"
+            ? {
+                  layout: "widget_top_contained",
+                  components: { contained_image: { fields: { image: img } }, title: { fields: titleFields } }
+              }
+            : {
+                  layout: "widget_top_hero",
+                  components: { hero_image: { fields: { image: img } }, title: { fields: titleFields } }
+              };
 
     return {
         surfaces: {
             widget_top,
             widget_bottom,
-            add_widget_preview: { layout: "add_widget_preview_hero", components: { hero_image: { fields: { image: img } } } },
+            add_widget_preview: {
+                layout: "add_widget_preview_hero",
+                components: { hero_image: { fields: { image: img } } }
+            },
             // Drives the profile-popout cutout: hero image + one stat line.
-            mini_profile: { layout: "mini_profile_hero_stat", components: { hero_image: { fields: { image: img } }, stat: { fields: { text: tf(firstStat || (selectedBottomLayout === "progress" ? String(s.progressLabel ?? "").trim() : "") || title) } } } }
+            mini_profile: {
+                layout: "mini_profile_hero_stat",
+                components: {
+                    hero_image: { fields: { image: img } },
+                    stat: {
+                        fields: {
+                            text: tf(
+                                firstStat ||
+                                    (selectedBottomLayout === "progress" ? String(s.progressLabel ?? "").trim() : "") ||
+                                    title
+                            )
+                        }
+                    }
+                }
+            }
         }
     };
 }
@@ -1217,11 +1407,17 @@ async function publishSurfaces(appId: string, configId: string, slotKey: string,
     const titleIconKey = "";
     const base = { display_name: slotHeader(slotKey) };
     try {
-        await apiPatch(`/applications/${appId}/widget-configs/${configId}`, { ...buildSurfaces(slotKey, assetKey, { titleIconKey }), ...base });
+        await apiPatch(`/applications/${appId}/widget-configs/${configId}`, {
+            ...buildSurfaces(slotKey, assetKey, { titleIconKey }),
+            ...base
+        });
     } catch (e) {
         if (!titleIconKey) throw e;
         console.warn("[DMWidget] title icon rejected — retrying text-only:", e);
-        await apiPatch(`/applications/${appId}/widget-configs/${configId}`, { ...buildSurfaces(slotKey, assetKey), ...base });
+        await apiPatch(`/applications/${appId}/widget-configs/${configId}`, {
+            ...buildSurfaces(slotKey, assetKey),
+            ...base
+        });
     }
     await apiPost(`/applications/${appId}/widget-configs/${configId}/publish`, {});
 }
@@ -1229,8 +1425,12 @@ async function publishSurfaces(appId: string, configId: string, slotKey: string,
 async function attachToProfile(appId: string, userId: string) {
     const profile = await apiGet(`/users/${userId}/profile`);
     const widgets = profileWidgetEntries(profile);
-    if (!widgets) throw new Error("Discord returned an unrecognized profile widget list; no board changes were made. Retry after the profile finishes loading.");
-    if (!widgets.some(widget => profileWidgetApplicationId(widget) === appId)) widgets.unshift({ data: { type: "application", application_id: appId } });
+    if (!widgets)
+        throw new Error(
+            "Discord returned an unrecognized profile widget list; no board changes were made. Retry after the profile finishes loading."
+        );
+    if (!widgets.some(widget => profileWidgetApplicationId(widget) === appId))
+        widgets.unshift({ data: { type: "application", application_id: appId } });
     await apiPut("/users/@me/widgets", { widgets });
 }
 
@@ -1239,7 +1439,10 @@ async function authorizeApp(appId: string) {
     // is permitted. Non-fatal — a static widget still deploys without it.
     try {
         await apiPatch(`/applications/${appId}`, { redirect_uris: ["https://discord.com"] });
-        await apiPost(`/oauth2/authorize?client_id=${appId}&response_type=token&scope=${encodeURIComponent("openid sdk.social_layer_presence")}`, { authorize: true, permissions: "0" });
+        await apiPost(
+            `/oauth2/authorize?client_id=${appId}&response_type=token&scope=${encodeURIComponent("openid sdk.social_layer_presence")}`,
+            { authorize: true, permissions: "0" }
+        );
     } catch (e) {
         console.warn("[DMWidget] authorize (non-fatal):", e);
     }
@@ -1264,15 +1467,20 @@ function autoDetectConnectedIdentity(platform: "riotgames" | "epicgames", userId
 // main process. Returns null on success, or a message on failure.
 async function finalizeIdentity(appId: string, userId: string): Promise<string | null> {
     let token = "";
-    try { token = (await apiPost(`/applications/${appId}/bot/reset`, {})).token; }
-    catch (e: any) {
+    try {
+        token = (await apiPost(`/applications/${appId}/bot/reset`, {})).token;
+    } catch (e: any) {
         console.info("[DMWidget] Bot token reset skipped or requires 2FA; profile board widget is already live.", e);
         return null;
     }
     if (!token) return null;
     // Persist the token (encrypted, main-process only) so live stat refreshes
     // don't re-prompt 2FA. Non-fatal if storage fails.
-    try { await Native.storeWidgetToken(token); } catch (e) { console.warn("[DMWidget] token store (non-fatal):", e); }
+    try {
+        await Native.storeWidgetToken(token);
+    } catch (e) {
+        console.warn("[DMWidget] token store (non-fatal):", e);
+    }
     const r = await Native.setWidgetProfile(appId, userId, token, JSON.stringify({ data: { dynamic: [] } }));
     return "error" in r ? "identity claim failed — " + r.error : null;
 }
@@ -1291,14 +1499,24 @@ async function republishConfig(slotKey: string): Promise<string | null> {
         if (!assetKey) {
             try {
                 const list = await apiGet(`/applications/${id.appId}/assets`);
-                const arr: any[] = Array.isArray(list) ? list : list?.assets ?? [];
+                const arr: any[] = Array.isArray(list) ? list : (list?.assets ?? []);
                 const found = arr.map(a => String(a.key ?? a.name ?? "")).find(k => k.startsWith("hero"));
-                if (found) { assetKey = found; setSlot(slotKey, { ...id, heroAssetKey: found }); }
-            } catch { /* fall through with none */ }
+                if (found) {
+                    assetKey = found;
+                    setSlot(slotKey, { ...id, heroAssetKey: found });
+                }
+            } catch {
+                /* fall through with none */
+            }
         }
         // The rendered header line is the app NAME (not display_name), so keep it
         // current on every refresh — e.g. Valorant's "Act 3 Ep 3: <live rank>".
-        try { await apiPatch(`/applications/${id.appId}`, { name: sanitizeAppName(slotHeader(slotKey)) }); } catch (e) { setLastResult("header rename failed: " + classifyDiscordError(e), "failure"); console.warn("[DMWidget] header name:", e); }
+        try {
+            await apiPatch(`/applications/${id.appId}`, { name: sanitizeAppName(slotHeader(slotKey)) });
+        } catch (e) {
+            setLastResult("header rename failed: " + classifyDiscordError(e), "failure");
+            console.warn("[DMWidget] header name:", e);
+        }
         await publishSurfaces(id.appId, id.configId, slotKey, assetKey || null);
         if (id.vanillaSkinAssetKey) {
             // A normal content/stats refresh restores the real hero. Keep the
@@ -1307,7 +1525,9 @@ async function republishConfig(slotKey: string): Promise<string | null> {
             setSlot(slotKey, { ...getSlot(slotKey), vanillaSkinAssetKey: "" });
         }
         return null;
-    } catch (e) { return classifyDiscordError(e); }
+    } catch (e) {
+        return classifyDiscordError(e);
+    }
 }
 
 const widgetStylePublishSerial = new Map<string, number>();
@@ -1322,13 +1542,22 @@ function nextWidgetStylePublishRequest(slotKey: string): number {
 }
 
 function isCurrentWidgetStylePublishRequest(slotKey: string, accountId: string, request: number): boolean {
-    return widgetStylePublishSerial.get(slotKey) === request
-        && !!accountId
-        && String(currentUserSafe()?.id ?? "") === accountId
-        && activeSlotsAccountId === accountId;
+    return (
+        widgetStylePublishSerial.get(slotKey) === request &&
+        !!accountId &&
+        String(currentUserSafe()?.id ?? "") === accountId &&
+        activeSlotsAccountId === accountId
+    );
 }
 
-async function syncRemoteWidgetStyle(appId: string, slotKey: string, accountId: string, preset: WidgetStylePreset, updatedAt: number, request: number): Promise<boolean> {
+async function syncRemoteWidgetStyle(
+    appId: string,
+    slotKey: string,
+    accountId: string,
+    preset: WidgetStylePreset,
+    updatedAt: number,
+    request: number
+): Promise<boolean> {
     // Style selection is user-visible and can be changed several times while
     // Discord is reading the application. Discard stale requests before they
     // can overwrite the newest selection.
@@ -1389,9 +1618,14 @@ async function syncMissingOwnerWidgetStyleMarker(candidate: OwnerWidgetStyleBoot
         const remoteStyle = remoteWidgetStyleFromApplication(application);
         if (remoteStyle && remoteStyle.updatedAt > updatedAt) return;
         const current = getSlot(slotKey);
-        if (current.appId !== appId || current.widgetStyle !== preset.id || current.widgetStyleSource === "remote") return;
+        if (current.appId !== appId || current.widgetStyle !== preset.id || current.widgetStyleSource === "remote")
+            return;
         const localIsAuthoritative = current.widgetStyleSource === "local";
-        if (remoteStyle && (remoteStyle.updatedAt > updatedAt || (remoteStyle.updatedAt === updatedAt && !localIsAuthoritative))) return;
+        if (
+            remoteStyle &&
+            (remoteStyle.updatedAt > updatedAt || (remoteStyle.updatedAt === updatedAt && !localIsAuthoritative))
+        )
+            return;
         const currentDescription = applicationDescription(application);
         if (currentDescription === null) return;
         const description = remoteWidgetDescriptionFor(currentDescription, preset, updatedAt);
@@ -1413,14 +1647,22 @@ async function syncMissingOwnerWidgetStyleMarker(candidate: OwnerWidgetStyleBoot
 }
 
 function queueOwnerWidgetStyleMarkerSync(candidates: OwnerWidgetStyleBootstrap[]): void {
-    const unique = Array.from(new Map(candidates.map(candidate => [`${candidate.accountId}:${candidate.appId}`, candidate])).values()).slice(0, 4);
+    const unique = Array.from(
+        new Map(candidates.map(candidate => [`${candidate.accountId}:${candidate.appId}`, candidate])).values()
+    ).slice(0, 4);
     if (!unique.length) return;
-    const result = widgetStyleSyncQueue.then(async () => {
-        for (const candidate of unique) await syncMissingOwnerWidgetStyleMarker(candidate);
-    }, async () => {
-        for (const candidate of unique) await syncMissingOwnerWidgetStyleMarker(candidate);
-    });
-    widgetStyleSyncQueue = result.then(() => undefined, () => undefined);
+    const result = widgetStyleSyncQueue.then(
+        async () => {
+            for (const candidate of unique) await syncMissingOwnerWidgetStyleMarker(candidate);
+        },
+        async () => {
+            for (const candidate of unique) await syncMissingOwnerWidgetStyleMarker(candidate);
+        }
+    );
+    widgetStyleSyncQueue = result.then(
+        () => undefined,
+        () => undefined
+    );
 }
 
 interface WidgetStyleSyncResult {
@@ -1428,7 +1670,14 @@ interface WidgetStyleSyncResult {
     total: number;
 }
 
-function queueRemoteWidgetStyleSync(appIds: string[], slotKey: string, accountId: string, preset: WidgetStylePreset, updatedAt: number, request: number): Promise<WidgetStyleSyncResult> {
+function queueRemoteWidgetStyleSync(
+    appIds: string[],
+    slotKey: string,
+    accountId: string,
+    preset: WidgetStylePreset,
+    updatedAt: number,
+    request: number
+): Promise<WidgetStyleSyncResult> {
     const result = widgetStyleSyncQueue.then(
         async () => {
             let confirmed = 0;
@@ -1447,7 +1696,10 @@ function queueRemoteWidgetStyleSync(appIds: string[], slotKey: string, accountId
             return { confirmed, total: appIds.length };
         }
     );
-    widgetStyleSyncQueue = result.then(() => undefined, () => undefined);
+    widgetStyleSyncQueue = result.then(
+        () => undefined,
+        () => undefined
+    );
     return result;
 }
 
@@ -1474,8 +1726,18 @@ async function republishSelectedWidgetStyleUnsafe(slotKey: string): Promise<void
         if (!isCurrentWidgetStylePublishRequest(slotKey, accountId, request)) return;
         if (published) {
             const latest = getSlot(slotKey);
-            const desiredTop = latest.topLayout || (safeStore().topLayout === "hero" || safeStore().topLayout === "contained" ? safeStore().topLayout : undefined) || published.topLayout;
-            const desiredBottom = latest.bottomLayout || (safeStore().bottomLayout === "progress" || safeStore().bottomLayout === "stats" ? safeStore().bottomLayout : undefined) || published.bottomLayout;
+            const desiredTop =
+                latest.topLayout ||
+                (safeStore().topLayout === "hero" || safeStore().topLayout === "contained"
+                    ? safeStore().topLayout
+                    : undefined) ||
+                published.topLayout;
+            const desiredBottom =
+                latest.bottomLayout ||
+                (safeStore().bottomLayout === "progress" || safeStore().bottomLayout === "stats"
+                    ? safeStore().bottomLayout
+                    : undefined) ||
+                published.bottomLayout;
             const repaired = { ...latest, topLayout: desiredTop, bottomLayout: desiredBottom };
             if (JSON.stringify(repaired) !== JSON.stringify(latest)) setSlot(slotKey, repaired);
             preset = presetWithLayouts(basePreset, desiredTop, desiredBottom);
@@ -1493,7 +1755,11 @@ async function republishSelectedWidgetStyleUnsafe(slotKey: string): Promise<void
     scanWidgetSkinCards();
     scheduleWidgetSkinScan();
     if (!attachedAppIds.length) {
-        toast(`${SLOT_LABEL[slotKey] ?? slotKey} skin is saved locally, but Discord did not confirm an attached widget for this game on the current profile. Open the profile Board and retry; the published card was not changed.`, Toasts.Type.MESSAGE, 8000);
+        toast(
+            `${SLOT_LABEL[slotKey] ?? slotKey} skin is saved locally, but Discord did not confirm an attached widget for this game on the current profile. Open the profile Board and retry; the published card was not changed.`,
+            Toasts.Type.MESSAGE,
+            8000
+        );
         return;
     }
     // A skin is a Discordmaxxer renderer feature, not a Discord widget-v2
@@ -1508,20 +1774,34 @@ async function republishSelectedWidgetStyleUnsafe(slotKey: string): Promise<void
     scanWidgetSkinCards();
     scheduleWidgetSkinScan();
     const visibleAppIds = attachedAppIds.filter(appId => hasVisibleWidgetSkin(appId, preset.id));
-    const remoteNote = sync.confirmed === sync.total
-        ? ` Style preference was verified on all ${sync.total} attached widget${sync.total === 1 ? "" : "s"} for your other Discordmaxxer installs.`
-        : sync.confirmed
-            ? ` Style preference was verified on ${sync.confirmed} of ${sync.total} attached widgets; the rest could not be confirmed.`
-            : " Cross-install style preference could not be verified.";
+    const remoteNote =
+        sync.confirmed === sync.total
+            ? ` Style preference was verified on all ${sync.total} attached widget${sync.total === 1 ? "" : "s"} for your other Discordmaxxer installs.`
+            : sync.confirmed
+              ? ` Style preference was verified on ${sync.confirmed} of ${sync.total} attached widgets; the rest could not be confirmed.`
+              : " Cross-install style preference could not be verified.";
     if (editorWasOpen) {
-        toast(`${SLOT_LABEL[slotKey] ?? slotKey} skin selection was saved.${remoteNote} The editor is open, so no visible Board card is claimed as updated; close it and reopen the profile Board to see the renderer apply it. The published widget content was left unchanged.`, Toasts.Type.MESSAGE, 9000);
+        toast(
+            `${SLOT_LABEL[slotKey] ?? slotKey} skin selection was saved.${remoteNote} The editor is open, so no visible Board card is claimed as updated; close it and reopen the profile Board to see the renderer apply it. The published widget content was left unchanged.`,
+            Toasts.Type.MESSAGE,
+            9000
+        );
     } else if (visibleAppIds.length) {
-        const visibleNote = visibleAppIds.length === attachedAppIds.length
-            ? ` The exact selected skin is visible on all ${visibleAppIds.length} matching Board card${visibleAppIds.length === 1 ? "" : "s"}.`
-            : ` The exact selected skin is visible on ${visibleAppIds.length} of ${attachedAppIds.length} matching Board cards.`;
-        toast(`${SLOT_LABEL[slotKey] ?? slotKey} skin rendered on the matching widget.${remoteNote}${visibleNote} Published widget content was left unchanged.`, Toasts.Type.SUCCESS, 9000);
+        const visibleNote =
+            visibleAppIds.length === attachedAppIds.length
+                ? ` The exact selected skin is visible on all ${visibleAppIds.length} matching Board card${visibleAppIds.length === 1 ? "" : "s"}.`
+                : ` The exact selected skin is visible on ${visibleAppIds.length} of ${attachedAppIds.length} matching Board cards.`;
+        toast(
+            `${SLOT_LABEL[slotKey] ?? slotKey} skin rendered on the matching widget.${remoteNote}${visibleNote} Published widget content was left unchanged.`,
+            Toasts.Type.SUCCESS,
+            9000
+        );
     } else {
-        toast(`${SLOT_LABEL[slotKey] ?? slotKey} skin selection was saved.${remoteNote} No visible card with this exact app ID and skin was detected; reopen the profile Board to check the local renderer. Published widget content was left unchanged.`, Toasts.Type.MESSAGE, 9000);
+        toast(
+            `${SLOT_LABEL[slotKey] ?? slotKey} skin selection was saved.${remoteNote} No visible card with this exact app ID and skin was detected; reopen the profile Board to check the local renderer. Published widget content was left unchanged.`,
+            Toasts.Type.MESSAGE,
+            9000
+        );
     }
 }
 
@@ -1530,7 +1810,11 @@ async function republishSelectedWidgetStyle(slotKey: string): Promise<void> {
         await republishSelectedWidgetStyleUnsafe(slotKey);
     } catch (error) {
         console.warn("[DMWidget] applying a widget skin failed safely:", error);
-        toast("DMWidget could not apply that skin right now. Your existing published widget was left unchanged; try again after the profile finishes loading.", Toasts.Type.FAILURE, 8000);
+        toast(
+            "DMWidget could not apply that skin right now. Your existing published widget was left unchanged; try again after the profile finishes loading.",
+            Toasts.Type.FAILURE,
+            8000
+        );
     }
 }
 
@@ -1551,13 +1835,19 @@ async function refreshGameSlot(tpl: string, announce = false): Promise<boolean> 
             const ign = getEffectiveFnIgn();
             const key = String(s.fnApiKey ?? "").trim();
             if (!ign) {
-                if (announce) toast("Connect Epic Games or enter your Epic IGN to refresh live stats.", Toasts.Type.MESSAGE, 6000);
+                if (announce)
+                    toast(
+                        "Connect Epic Games or enter your Epic IGN to refresh live stats.",
+                        Toasts.Type.MESSAGE,
+                        6000
+                    );
                 return false;
             }
             const res = await Native.fetchFortniteStats(ign, key, String(s.fnAccountType ?? "epic"));
             if ("error" in res) {
                 const msg = `Fortnite stats: ${res.error}`;
-                if (announce) toast(msg, Toasts.Type.MESSAGE, 6000); else console.warn("[DMWidget]", msg);
+                if (announce) toast(msg, Toasts.Type.MESSAGE, 6000);
+                else console.warn("[DMWidget]", msg);
                 return false;
             }
             fnStats = res.overall;
@@ -1568,12 +1858,24 @@ async function refreshGameSlot(tpl: string, announce = false): Promise<boolean> 
             const key = String(s.valApiKey ?? "").trim();
             const hash = riot.indexOf("#");
             if (hash <= 0 || hash === riot.length - 1) {
-                if (announce) toast("Connect Riot Games or enter your Riot ID (Name#Tag) to refresh live stats.", Toasts.Type.MESSAGE, 6000);
+                if (announce)
+                    toast(
+                        "Connect Riot Games or enter your Riot ID (Name#Tag) to refresh live stats.",
+                        Toasts.Type.MESSAGE,
+                        6000
+                    );
                 return false;
             }
-            const res = await Native.fetchValorantStats(riot.slice(0, hash), riot.slice(hash + 1), String(s.valRegion ?? "na"), "pc", key);
+            const res = await Native.fetchValorantStats(
+                riot.slice(0, hash),
+                riot.slice(hash + 1),
+                String(s.valRegion ?? "na"),
+                "pc",
+                key
+            );
             if ("error" in res) {
-                if (announce) toast(res.error, Toasts.Type.MESSAGE, 6000); else console.warn("[DMWidget]", res.error);
+                if (announce) toast(res.error, Toasts.Type.MESSAGE, 6000);
+                else console.warn("[DMWidget]", res.error);
                 return false;
             }
             valStats = res.overall;
@@ -1584,7 +1886,8 @@ async function refreshGameSlot(tpl: string, announce = false): Promise<boolean> 
         const err = await republishConfig(tpl);
         if (err) {
             const msg = `Widget publish error: ${err}`;
-            if (announce) toast(msg, Toasts.Type.FAILURE, 8000); else console.warn("[DMWidget]", msg);
+            if (announce) toast(msg, Toasts.Type.FAILURE, 8000);
+            else console.warn("[DMWidget]", msg);
             return false;
         }
         const profileRefreshed = announce
@@ -1595,16 +1898,25 @@ async function refreshGameSlot(tpl: string, announce = false): Promise<boolean> 
             : " Reopen the profile card or press Ctrl+R if an already-open profile still shows the old values.";
         if (announce) {
             if (tpl === "fortnite") {
-                toast(`Fortnite widget refreshed — ${fmtNum(fnStats?.wins)} wins, ${fnStats?.kd?.toFixed?.(2) ?? "—"} K/D.${refreshHint}`, Toasts.Type.SUCCESS, 8000);
+                toast(
+                    `Fortnite widget refreshed — ${fmtNum(fnStats?.wins)} wins, ${fnStats?.kd?.toFixed?.(2) ?? "—"} K/D.${refreshHint}`,
+                    Toasts.Type.SUCCESS,
+                    8000
+                );
             } else {
                 const rr = valStats?.rr !== undefined ? `${valStats.rr} RR` : "RR unavailable";
-                toast(`Valorant widget refreshed — ${valStats?.rank ?? "—"}, ${rr}, main ${valStats?.mainAgent ?? "—"}.${refreshHint}`, Toasts.Type.SUCCESS, 9000);
+                toast(
+                    `Valorant widget refreshed — ${valStats?.rank ?? "—"}, ${rr}, main ${valStats?.mainAgent ?? "—"}.${refreshHint}`,
+                    Toasts.Type.SUCCESS,
+                    9000
+                );
             }
         }
         return true;
     } catch (e) {
         const msg = `Stats refresh failed: ${classifyDiscordError(e)}`;
-        if (announce) toast(msg, Toasts.Type.FAILURE, 8000); else console.warn("[DMWidget]", e);
+        if (announce) toast(msg, Toasts.Type.FAILURE, 8000);
+        else console.warn("[DMWidget]", e);
         return false;
     }
 }
@@ -1626,7 +1938,7 @@ function privateCredentialsMissingForSlot(slotKey: string): boolean {
 }
 
 // Timer — refresh EVERY deployed game slot (so FN + Valorant both stay live).
-async function refreshAllGames(): Promise<{ updated: number; failed: number; }> {
+async function refreshAllGames(): Promise<{ updated: number; failed: number }> {
     await ensureSlots();
     let updated = 0;
     let failed = 0;
@@ -1647,10 +1959,16 @@ function scheduleStatsRefresh(): void {
 // ---- the whole flow --------------------------------------------------------
 async function deployWidget(): Promise<void> {
     const me = currentUserSafe();
-    if (!me?.id) { toast("Not logged in yet — try again in a moment.", Toasts.Type.FAILURE); return; }
+    if (!me?.id) {
+        toast("Not logged in yet — try again in a moment.", Toasts.Type.FAILURE);
+        return;
+    }
     const appName = String(safeStore().appName ?? "").trim();
     const nameErr = impersonationError(appName);
-    if (nameErr) { toast(nameErr, Toasts.Type.FAILURE, 8000); return; }
+    if (nameErr) {
+        toast(nameErr, Toasts.Type.FAILURE, 8000);
+        return;
+    }
 
     await ensureSlots();
     // Rehydrate an app/config that is still on this account's profile before
@@ -1669,14 +1987,18 @@ async function deployWidget(): Promise<void> {
         try {
             const app = await apiGet(`/applications/${id.appId}`);
             const ownerId = String(app?.owner?.id ?? app?.team?.owner_user_id ?? "");
-            if (ownerId && ownerId !== me.id) { id = { ...EMPTY_IDENTITY }; setSlot(slotKey, id); }
+            if (ownerId && ownerId !== me.id) {
+                id = { ...EMPTY_IDENTITY };
+                setSlot(slotKey, id);
+            }
         } catch (e: any) {
             // A profile-attached app is still a valid update target even when
             // Discord temporarily hides its metadata. Only discard a stale
             // local id when the current profile did not just prove that this
             // app belongs to the active account.
             if ((e?.status === 403 || e?.status === 404) && !attachedWidgetSlots.has(id.appId)) {
-                id = { ...EMPTY_IDENTITY }; setSlot(slotKey, id);
+                id = { ...EMPTY_IDENTITY };
+                setSlot(slotKey, id);
             }
         }
     }
@@ -1690,15 +2012,30 @@ async function deployWidget(): Promise<void> {
         if (!SNOWFLAKE.test(id.appId)) {
             toast("Creating your widget app…", Toasts.Type.MESSAGE, 2500);
             const app = await apiPost("/applications", { name: appName, team_id: null });
-            id.appId = String(app.id); setSlot(slotKey, id);
+            id.appId = String(app.id);
+            setSlot(slotKey, id);
             await apiPost(`/applications/${id.appId}/social-sdk/enable`, socialSdkBody(appName));
         }
-        if (!SNOWFLAKE.test(id.configId)) { id.configId = await resolveConfigId(id.appId, appName); setSlot(slotKey, id); }
+        if (!SNOWFLAKE.test(id.configId)) {
+            id.configId = await resolveConfigId(id.appId, appName);
+            setSlot(slotKey, id);
+        }
 
-        toast(slotKey === "fortnite" || slotKey === "valorant" ? "Uploading image + fetching live stats…" : "Uploading image + publishing layout…", Toasts.Type.MESSAGE, 3000);
+        toast(
+            slotKey === "fortnite" || slotKey === "valorant"
+                ? "Uploading image + fetching live stats…"
+                : "Uploading image + publishing layout…",
+            Toasts.Type.MESSAGE,
+            3000
+        );
         // The app NAME is what renders as the small header above the title
         // (not the config display_name), so set it to "Fn · Ch6 S3" / "Val".
-        try { await apiPatch(`/applications/${id.appId}`, { name: sanitizeAppName(slotHeader(slotKey)) }); } catch (e) { setLastResult("header rename failed: " + classifyDiscordError(e), "failure"); console.warn("[DMWidget] app name:", e); }
+        try {
+            await apiPatch(`/applications/${id.appId}`, { name: sanitizeAppName(slotHeader(slotKey)) });
+        } catch (e) {
+            setLastResult("header rename failed: " + classifyDiscordError(e), "failure");
+            console.warn("[DMWidget] app name:", e);
+        }
         // Per-slot media: remember the URLs on THIS slot so switching slots keeps
         // each widget's own hero/icon (FN and Valorant no longer share one image).
         const iconUrl = String(safeStore().appIconUrl ?? "").trim() || id.appIconUrl || "";
@@ -1711,20 +2048,27 @@ async function deployWidget(): Promise<void> {
         // kept for backwards compatibility, but using it first could publish
         // the last-edited widget's skin onto a different slot when a user
         // switched templates and hit Create/Update quickly.
-        const chosenPreset = WIDGET_STYLE_PRESETS.find(preset => preset.id === String(id.widgetStyle ?? ""))
-            ?? WIDGET_STYLE_PRESETS.find(preset => preset.id === String(safeStore().widgetStyle ?? ""));
+        const chosenPreset =
+            WIDGET_STYLE_PRESETS.find(preset => preset.id === String(id.widgetStyle ?? "")) ??
+            WIDGET_STYLE_PRESETS.find(preset => preset.id === String(safeStore().widgetStyle ?? ""));
         id.heroImageUrl = heroUrl;
         id.appIconUrl = iconUrl;
         // Persist the complete gallery choice on the slot at publish time too.
         // User's explicit topLayout / bottomLayout choice takes priority over preset defaults.
         const explicitTopLayout = safeStore().topLayout;
         const explicitBottomLayout = safeStore().bottomLayout;
-        const targetTop = (explicitTopLayout === "hero" || id.topLayout === "hero")
-            ? "hero"
-            : (explicitTopLayout === "contained" || id.topLayout === "contained" ? "contained" : (chosenPreset?.topLayout || "hero"));
-        const targetBottom = (explicitBottomLayout === "progress" || id.bottomLayout === "progress")
-            ? "progress"
-            : (explicitBottomLayout === "stats" || id.bottomLayout === "stats" ? "stats" : (chosenPreset?.bottomLayout || "stats"));
+        const targetTop =
+            explicitTopLayout === "hero" || id.topLayout === "hero"
+                ? "hero"
+                : explicitTopLayout === "contained" || id.topLayout === "contained"
+                  ? "contained"
+                  : chosenPreset?.topLayout || "hero";
+        const targetBottom =
+            explicitBottomLayout === "progress" || id.bottomLayout === "progress"
+                ? "progress"
+                : explicitBottomLayout === "stats" || id.bottomLayout === "stats"
+                  ? "stats"
+                  : chosenPreset?.bottomLayout || "stats";
         if (chosenPreset) {
             id.widgetStyle = chosenPreset.id;
         }
@@ -1738,17 +2082,25 @@ async function deployWidget(): Promise<void> {
         // No new/valid image URL but this slot already has an uploaded asset —
         // reuse it so "Update" never blanks an existing widget's hero.
         if (!imageKey && SNOWFLAKE.test(id.appId) && id.heroAssetKey) imageKey = id.heroAssetKey;
-        if (imageKey) { id.heroAssetKey = imageKey; setSlot(slotKey, id); }
+        if (imageKey) {
+            id.heroAssetKey = imageKey;
+            setSlot(slotKey, id);
+        }
         if (safeStore().bottomLayout === "progress" && !imageKey && slotKey === "none")
-            toast("Progress-bar mode needs a hero image (it doubles as the goal icon) — showing the stat grid instead. Add a Hero image URL to use the bar.", Toasts.Type.MESSAGE, 8000);
+            toast(
+                "Progress-bar mode needs a hero image (it doubles as the goal icon) — showing the stat grid instead. Add a Hero image URL to use the bar.",
+                Toasts.Type.MESSAGE,
+                8000
+            );
         // Game cards should fetch before their first publish. The old order made
         // a new card briefly publish null/old stats and then republish, which was
         // especially confusing when Discord kept the first board response warm.
         // If the provider is unavailable, still publish the card with its current
         // layout so creation is not blocked.
-        const liveStatsPublished = (slotKey === "fortnite" || slotKey === "valorant") && hasLiveCreds
-            ? await refreshGameSlot(slotKey, false)
-            : false;
+        const liveStatsPublished =
+            (slotKey === "fortnite" || slotKey === "valorant") && hasLiveCreds
+                ? await refreshGameSlot(slotKey, false)
+                : false;
         if (!liveStatsPublished) await publishSurfaces(id.appId, id.configId, slotKey, imageKey);
         // A normal content update intentionally restores the real hero asset;
         // make the editor's vanilla-fallback status honest until the user
@@ -1782,14 +2134,26 @@ async function removeFromProfile(): Promise<void> {
     const me = currentUserSafe();
     const slotKey = slotKeyOf();
     const id = getSlot(slotKey);
-    if (!id.appId) { toast("No widget to remove.", Toasts.Type.MESSAGE); return; }
+    if (!id.appId) {
+        toast("No widget to remove.", Toasts.Type.MESSAGE);
+        return;
+    }
     try {
         const profile = await apiGet(`/users/${me.id}/profile`);
         const widgets = profileWidgetEntries(profile);
-        if (!widgets) throw new Error("Discord returned an unrecognized profile widget list; nothing was removed. Retry after the profile finishes loading.");
-        await apiPut("/users/@me/widgets", { widgets: widgets.filter(widget => profileWidgetApplicationId(widget) !== id.appId) });
+        if (!widgets)
+            throw new Error(
+                "Discord returned an unrecognized profile widget list; nothing was removed. Retry after the profile finishes loading."
+            );
+        await apiPut("/users/@me/widgets", {
+            widgets: widgets.filter(widget => profileWidgetApplicationId(widget) !== id.appId)
+        });
         setSlot(slotKey, { ...EMPTY_IDENTITY }); // forget this slot so status resets
-        toast("Widget removed from your profile board. (Your app stays in the Developer Portal — delete it there if you want.)", Toasts.Type.MESSAGE, 7000);
+        toast(
+            "Widget removed from your profile board. (Your app stays in the Developer Portal — delete it there if you want.)",
+            Toasts.Type.MESSAGE,
+            7000
+        );
     } catch (e: any) {
         toast(`Remove failed: ${classifyDiscordError(e)}`, Toasts.Type.FAILURE, 7000);
     }
@@ -1803,13 +2167,22 @@ async function moveToTop(): Promise<void> {
     const me = currentUserSafe();
     const slotKey = slotKeyOf();
     const id = getSlot(slotKey);
-    if (!me?.id || !SNOWFLAKE.test(id.appId)) { toast("Create this widget first.", Toasts.Type.FAILURE); return; }
+    if (!me?.id || !SNOWFLAKE.test(id.appId)) {
+        toast("Create this widget first.", Toasts.Type.FAILURE);
+        return;
+    }
     try {
         const profile = await apiGet(`/users/${me.id}/profile`);
         const widgets = profileWidgetEntries(profile);
-        if (!widgets) throw new Error("Discord returned an unrecognized profile widget list; no board changes were made. Retry after the profile finishes loading.");
+        if (!widgets)
+            throw new Error(
+                "Discord returned an unrecognized profile widget list; no board changes were made. Retry after the profile finishes loading."
+            );
         const mine = widgets.filter(widget => profileWidgetApplicationId(widget) === id.appId);
-        if (!mine.length) { toast("This card isn't on your board yet — hit Create first.", Toasts.Type.FAILURE); return; }
+        if (!mine.length) {
+            toast("This card isn't on your board yet — hit Create first.", Toasts.Type.FAILURE);
+            return;
+        }
         const rest = widgets.filter(widget => profileWidgetApplicationId(widget) !== id.appId);
         await apiPut("/users/@me/widgets", { widgets: [...mine, ...rest] });
         toast("Moved to the top of your profile board.", Toasts.Type.SUCCESS, 5000);
@@ -1823,11 +2196,31 @@ async function moveToTop(): Promise<void> {
 // API keys) to a short code the user can paste on another account. Secrets are
 // excluded by construction: only these fields are ever read or written.
 const SHAREABLE = [
-    "gameTemplate", "appName", "widgetTitle", "topLayout", "bottomLayout", "widgetStyle",
-    "stat1", "stat2", "stat3", "stat4", "stat5", "stat6",
-    "progressLabel", "progressPercent", "heroImageUrl", "appIconUrl",
-    "fnIgn", "fnAccountType", "fnUnrealRank", "fnEarnings", "fnChapterSeason", "fnTopPlacement",
-    "valRiotId", "valRegion", "valActEpisode"
+    "gameTemplate",
+    "appName",
+    "widgetTitle",
+    "topLayout",
+    "bottomLayout",
+    "widgetStyle",
+    "stat1",
+    "stat2",
+    "stat3",
+    "stat4",
+    "stat5",
+    "stat6",
+    "progressLabel",
+    "progressPercent",
+    "heroImageUrl",
+    "appIconUrl",
+    "fnIgn",
+    "fnAccountType",
+    "fnUnrealRank",
+    "fnEarnings",
+    "fnChapterSeason",
+    "fnTopPlacement",
+    "valRiotId",
+    "valRegion",
+    "valActEpisode"
 ] as const;
 
 // UTF-8-safe base64 (btoa/atob are latin1-only; emoji/katakana in titles break it).
@@ -1841,7 +2234,10 @@ async function exportConfig(): Promise<string> {
     // Per-slot content and appearance so a paste reproduces each card's
     // supported layout/style choice. Only remote URLs travel; local files stay
     // on this PC and account-bound IDs/tokens are never exported.
-    const media: Record<string, { heroImageUrl: string; appIconUrl: string; widgetStyle?: string; topLayout?: string; bottomLayout?: string; }> = {};
+    const media: Record<
+        string,
+        { heroImageUrl: string; appIconUrl: string; widgetStyle?: string; topLayout?: string; bottomLayout?: string }
+    > = {};
     const cur = slots.get();
     for (const key of Object.keys(cur)) {
         const v = cur[key];
@@ -1854,7 +2250,15 @@ async function exportConfig(): Promise<string> {
             topLayout: v.topLayout,
             bottomLayout: v.bottomLayout
         };
-        if (entry.heroImageUrl || entry.appIconUrl || entry.widgetStyle || entry.topLayout || entry.bottomLayout || localFile) media[key] = entry;
+        if (
+            entry.heroImageUrl ||
+            entry.appIconUrl ||
+            entry.widgetStyle ||
+            entry.topLayout ||
+            entry.bottomLayout ||
+            localFile
+        )
+            media[key] = entry;
     }
     if (Object.keys(media).length) o.__slots = media;
     if (await getLocalWidgetImage(String(s.gameTemplate ?? "none"))) o.heroImageUrl = "";
@@ -1864,12 +2268,19 @@ async function exportConfig(): Promise<string> {
 // Returns null on success or a human message on failure. Applies only SHAREABLE
 // keys, so a tampered code can never inject an API key or an app id.
 function importConfig(code: string): string | null {
-    const raw = String(code ?? "").trim().replace(/^DMW1:/i, "").trim();
+    const raw = String(code ?? "")
+        .trim()
+        .replace(/^DMW1:/i, "")
+        .trim();
     if (!raw) return "Paste a widget code first (get one with 'Copy this widget' on your other account).";
     let obj: any;
-    try { obj = JSON.parse(b64decode(raw)); } catch { return "That doesn't look like a valid DMWidget code."; }
+    try {
+        obj = JSON.parse(b64decode(raw));
+    } catch {
+        return "That doesn't look like a valid DMWidget code.";
+    }
     if (!obj || typeof obj !== "object") return "That code is empty or malformed.";
-    const s = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+    const s = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
     let n = 0;
     for (const k of SHAREABLE) {
         if (!(k in obj)) continue;
@@ -1877,15 +2288,24 @@ function importConfig(code: string): string | null {
         // These new appearance fields affect the request sent to Discord, so
         // accept only values the gallery itself can produce.
         if (k === "widgetStyle") {
-            if (typeof value === "string" && WIDGET_STYLE_PRESETS.some(preset => preset.id === value)) { s[k] = value; n++; }
+            if (typeof value === "string" && WIDGET_STYLE_PRESETS.some(preset => preset.id === value)) {
+                s[k] = value;
+                n++;
+            }
             continue;
         }
         if (k === "topLayout") {
-            if (value === "hero" || value === "contained") { s[k] = value; n++; }
+            if (value === "hero" || value === "contained") {
+                s[k] = value;
+                n++;
+            }
             continue;
         }
         if (k === "bottomLayout") {
-            if (value === "stats" || value === "progress") { s[k] = value; n++; }
+            if (value === "stats" || value === "progress") {
+                s[k] = value;
+                n++;
+            }
             continue;
         }
         s[k] = value;
@@ -1905,9 +2325,18 @@ function importConfig(code: string): string | null {
                 heroImageUrl: String(m.heroImageUrl ?? existing.heroImageUrl ?? ""),
                 appIconUrl: String(m.appIconUrl ?? existing.appIconUrl ?? "")
             };
-            if (typeof m.widgetStyle === "string" && WIDGET_STYLE_PRESETS.some(preset => preset.id === m.widgetStyle)) { next.widgetStyle = m.widgetStyle; importedStyle = true; }
-            if (m.topLayout === "hero" || m.topLayout === "contained") { next.topLayout = m.topLayout; importedStyle = true; }
-            if (m.bottomLayout === "stats" || m.bottomLayout === "progress") { next.bottomLayout = m.bottomLayout; importedStyle = true; }
+            if (typeof m.widgetStyle === "string" && WIDGET_STYLE_PRESETS.some(preset => preset.id === m.widgetStyle)) {
+                next.widgetStyle = m.widgetStyle;
+                importedStyle = true;
+            }
+            if (m.topLayout === "hero" || m.topLayout === "contained") {
+                next.topLayout = m.topLayout;
+                importedStyle = true;
+            }
+            if (m.bottomLayout === "stats" || m.bottomLayout === "progress") {
+                next.bottomLayout = m.bottomLayout;
+                importedStyle = true;
+            }
             if (importedStyle) next.widgetStyleSource = "local";
             setSlot(key, next);
             n++;
@@ -1949,7 +2378,10 @@ function rememberPreviewData(src: string, value: string): void {
     previewDataCache.delete(src);
     previewDataCache.set(src, value);
     previewDataCacheBytes += previewDataSize(value);
-    while (previewDataCache.size > PREVIEW_DATA_CACHE_MAX_ENTRIES || previewDataCacheBytes > PREVIEW_DATA_CACHE_MAX_BYTES) {
+    while (
+        previewDataCache.size > PREVIEW_DATA_CACHE_MAX_ENTRIES ||
+        previewDataCacheBytes > PREVIEW_DATA_CACHE_MAX_BYTES
+    ) {
         const oldest = previewDataCache.entries().next().value as [string, string] | undefined;
         if (!oldest) break;
         previewDataCache.delete(oldest[0]);
@@ -1968,14 +2400,17 @@ function loadPreviewData(src: string): Promise<string | null> {
     if (cached !== undefined) return Promise.resolve(cached);
     const pending = previewDataPending.get(src);
     if (pending) return pending;
-    const request = Native.fetchImageData(src).then(result => {
-        if ("error" in result) return null;
-        const resolved = `data:${result.contentType};base64,${result.dataBase64}`;
-        rememberPreviewData(src, resolved);
-        return resolved;
-    }).catch(() => null).finally(() => {
-        previewDataPending.delete(src);
-    });
+    const request = Native.fetchImageData(src)
+        .then(result => {
+            if ("error" in result) return null;
+            const resolved = `data:${result.contentType};base64,${result.dataBase64}`;
+            rememberPreviewData(src, resolved);
+            return resolved;
+        })
+        .catch(() => null)
+        .finally(() => {
+            previewDataPending.delete(src);
+        });
     previewDataPending.set(src, request);
     return request;
 }
@@ -1990,21 +2425,28 @@ function useResolvedPreview(url?: string | null) {
         let active = true;
         const cached = getCachedPreviewData(src);
         setState({ previewSrc: cached ?? "", failed: false });
-        if (!src) return () => { active = false; };
+        if (!src)
+            return () => {
+                active = false;
+            };
         if (!/^https?:\/\//i.test(src)) {
             setState({ previewSrc: src, failed: false });
-            return () => { active = false; };
+            return () => {
+                active = false;
+            };
         }
         void loadPreviewData(src).then(previewSrc => {
             if (!active) return;
             setState({ previewSrc: previewSrc ?? "", failed: !previewSrc });
         });
-        return () => { active = false; };
+        return () => {
+            active = false;
+        };
     }, [src]);
     return state;
 }
 
-function ImgPreview({ url, label, round }: { url?: string | null; label: string; round?: boolean; }) {
+function ImgPreview({ url, label, round }: { url?: string | null; label: string; round?: boolean }) {
     const src = typeof url === "string" ? url.trim() : "";
     const { previewSrc, failed } = useResolvedPreview(src);
     const [imageFailed, setImageFailed] = React.useState(false);
@@ -2012,17 +2454,70 @@ function ImgPreview({ url, label, round }: { url?: string | null; label: string;
     if (!src) return null;
     return (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-            {failed || imageFailed
-                ? <div style={{ width: round ? 48 : 96, height: 48, display: "grid", placeItems: "center", borderRadius: round ? "50%" : 6, border: "1px dashed var(--text-danger, #f23f43)", color: "var(--text-danger, #f23f43)", fontSize: 11, textAlign: "center", padding: 2 }}>can't load</div>
-                : previewSrc
-                    ? <img src={previewSrc} onError={() => setImageFailed(true)} style={{ width: round ? 48 : 96, height: 48, objectFit: "cover", borderRadius: round ? "50%" : 6, border: "1px solid var(--background-modifier-accent)", background: "var(--background-secondary)" }} />
-                    : <div style={{ width: round ? 48 : 96, height: 48, display: "grid", placeItems: "center", borderRadius: round ? "50%" : 6, border: "1px dashed var(--background-modifier-accent)", color: "var(--text-muted)", fontSize: 11, textAlign: "center", padding: 2 }}>loading…</div>}
+            {failed || imageFailed ? (
+                <div
+                    style={{
+                        width: round ? 48 : 96,
+                        height: 48,
+                        display: "grid",
+                        placeItems: "center",
+                        borderRadius: round ? "50%" : 6,
+                        border: "1px dashed var(--text-danger, #f23f43)",
+                        color: "var(--text-danger, #f23f43)",
+                        fontSize: 11,
+                        textAlign: "center",
+                        padding: 2
+                    }}
+                >
+                    can't load
+                </div>
+            ) : previewSrc ? (
+                <img
+                    src={previewSrc}
+                    onError={() => setImageFailed(true)}
+                    style={{
+                        width: round ? 48 : 96,
+                        height: 48,
+                        objectFit: "cover",
+                        borderRadius: round ? "50%" : 6,
+                        border: "1px solid var(--background-modifier-accent)",
+                        background: "var(--background-secondary)"
+                    }}
+                />
+            ) : (
+                <div
+                    style={{
+                        width: round ? 48 : 96,
+                        height: 48,
+                        display: "grid",
+                        placeItems: "center",
+                        borderRadius: round ? "50%" : 6,
+                        border: "1px dashed var(--background-modifier-accent)",
+                        color: "var(--text-muted)",
+                        fontSize: 11,
+                        textAlign: "center",
+                        padding: 2
+                    }}
+                >
+                    loading…
+                </div>
+            )}
             <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{label}</span>
         </div>
     );
 }
 
-function PreviewImage({ url, alt, style, fallbackLabel = "Preview unavailable" }: { url?: string | null; alt?: string; style: React.CSSProperties; fallbackLabel?: string; }) {
+function PreviewImage({
+    url,
+    alt,
+    style,
+    fallbackLabel = "Preview unavailable"
+}: {
+    url?: string | null;
+    alt?: string;
+    style: React.CSSProperties;
+    fallbackLabel?: string;
+}) {
     const cleanUrl = typeof url === "string" ? url.trim() : "";
     const { previewSrc, failed } = useResolvedPreview(cleanUrl);
     const [imageFailed, setImageFailed] = React.useState(false);
@@ -2056,36 +2551,51 @@ const WIDGET_STYLE_SLOT_KEYS = ["valorant", "fortnite", "none"];
 
 const VANILLA_SKIN_ASSET_PREFIX = "vanillaSkin";
 
-async function loadWidgetImage(blob: Blob): Promise<{ image: HTMLImageElement; url: string; }> {
+async function loadWidgetImage(blob: Blob): Promise<{ image: HTMLImageElement; url: string }> {
     const url = URL.createObjectURL(blob);
     return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve({ image, url });
-        image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("The hero image could not be decoded.")); };
+        image.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("The hero image could not be decoded."));
+        };
         image.src = url;
     });
 }
 
-function drawImageCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, width: number, height: number): void {
+function drawImageCover(
+    ctx: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    x: number,
+    y: number,
+    width: number,
+    height: number
+): void {
     const imageRatio = Math.max(1, image.naturalWidth) / Math.max(1, image.naturalHeight);
     const boxRatio = width / Math.max(1, height);
     const drawWidth = imageRatio > boxRatio ? height * imageRatio : width;
-    const drawHeight = imageRatio > boxRatio ? height : width / Math.max(.01, imageRatio);
+    const drawHeight = imageRatio > boxRatio ? height : width / Math.max(0.01, imageRatio);
     ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
 }
 
-function drawVanillaSkinOrnament(ctx: CanvasRenderingContext2D, preset: WidgetStylePreset, width: number, height: number): void {
+function drawVanillaSkinOrnament(
+    ctx: CanvasRenderingContext2D,
+    preset: WidgetStylePreset,
+    width: number,
+    height: number
+): void {
     ctx.save();
-    ctx.globalAlpha = .7;
+    ctx.globalAlpha = 0.7;
     ctx.strokeStyle = preset.secondary;
     ctx.fillStyle = preset.secondary;
     ctx.lineWidth = 3;
     if (preset.ornament === "orbit" || preset.ornament === "flare") {
         ctx.beginPath();
-        ctx.ellipse(width - 150, 150, 110, 42, -.35, 0, Math.PI * 2);
+        ctx.ellipse(width - 150, 150, 110, 42, -0.35, 0, Math.PI * 2);
         ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(width - 150, 150, 68, 25, .35, 0, Math.PI * 2);
+        ctx.ellipse(width - 150, 150, 68, 25, 0.35, 0, Math.PI * 2);
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(width - 150, 150, 11, 0, Math.PI * 2);
@@ -2118,7 +2628,7 @@ async function renderVanillaSkinImage(preset: WidgetStylePreset, source: Blob | 
 
     const background = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
     background.addColorStop(0, preset.surface);
-    background.addColorStop(.58, "#0d111b");
+    background.addColorStop(0.58, "#0d111b");
     background.addColorStop(1, preset.secondary);
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2127,7 +2637,7 @@ async function renderVanillaSkinImage(preset: WidgetStylePreset, source: Blob | 
         const loaded = await loadWidgetImage(source);
         try {
             ctx.save();
-            ctx.globalAlpha = .42;
+            ctx.globalAlpha = 0.42;
             drawImageCover(ctx, loaded.image, 0, 0, canvas.width, canvas.height);
             ctx.restore();
         } finally {
@@ -2137,7 +2647,7 @@ async function renderVanillaSkinImage(preset: WidgetStylePreset, source: Blob | 
 
     const veil = ctx.createLinearGradient(0, 0, canvas.width, 0);
     veil.addColorStop(0, `${preset.surface}f2`);
-    veil.addColorStop(.55, `${preset.surface}9c`);
+    veil.addColorStop(0.55, `${preset.surface}9c`);
     veil.addColorStop(1, `${preset.surface}35`);
     ctx.fillStyle = veil;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2164,30 +2674,46 @@ async function renderVanillaSkinImage(preset: WidgetStylePreset, source: Blob | 
     ctx.fillText("Discordmaxxer keeps the full client skin on supported installs.", 60, 565);
 
     return await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Your client could not encode the vanilla skin image.")), "image/png");
+        canvas.toBlob(
+            blob => (blob ? resolve(blob) : reject(new Error("Your client could not encode the vanilla skin image."))),
+            "image/png"
+        );
     });
 }
 
 async function removeOldVanillaSkinAssets(appId: string, keepKey = ""): Promise<void> {
     try {
         const list = await apiGet(`/applications/${appId}/assets`);
-        const arr: any[] = Array.isArray(list) ? list : list?.assets ?? [];
+        const arr: any[] = Array.isArray(list) ? list : (list?.assets ?? []);
         for (const asset of arr) {
             const key = String(asset.key ?? asset.name ?? "");
             const assetId = asset.id ?? asset.asset_id;
             if (key.startsWith(VANILLA_SKIN_ASSET_PREFIX) && key !== keepKey && assetId) {
-                try { await RestAPI.del({ url: `/applications/${appId}/assets/${assetId}` }); } catch { /* best effort cleanup */ }
+                try {
+                    await RestAPI.del({ url: `/applications/${appId}/assets/${assetId}` });
+                } catch {
+                    /* best effort cleanup */
+                }
             }
         }
-    } catch { /* an orphaned prior image is harmless; continue with a new key */ }
+    } catch {
+        /* an orphaned prior image is harmless; continue with a new key */
+    }
 }
 
 async function uploadVanillaSkinAsset(appId: string, blob: Blob): Promise<string> {
     const key = VANILLA_SKIN_ASSET_PREFIX + Date.now();
-    const slot = await apiPost(`/applications/${appId}/assets/upload`, { filename: `${key}.png`, file_size: blob.size });
+    const slot = await apiPost(`/applications/${appId}/assets/upload`, {
+        filename: `${key}.png`,
+        file_size: blob.size
+    });
     const put = await fetch(slot.upload_url, { method: "PUT", body: blob });
     if (!put.ok) throw new Error("vanilla skin image upload failed: HTTP " + put.status);
-    const asset = await apiPost(`/applications/${appId}/assets`, { key, upload_filename: slot.upload_filename, visibility: "public" });
+    const asset = await apiPost(`/applications/${appId}/assets`, {
+        key,
+        upload_filename: slot.upload_filename,
+        visibility: "public"
+    });
     return String(asset?.key ?? key);
 }
 
@@ -2210,7 +2736,7 @@ function applicationDescription(application: any): string | null {
         application?.rpc_application?.description,
         application?.application_data?.description,
         application?.data?.application?.description,
-        application?.application?.rpc?.description,
+        application?.application?.rpc?.description
     ];
     const descriptions = candidates.filter((value): value is string => typeof value === "string");
 
@@ -2291,14 +2817,14 @@ function applicationDisplayName(application: any): string {
         application?.rpc_application?.name,
         application?.application_data?.name,
         application?.data?.application?.name,
-        application?.application?.rpc?.name,
+        application?.application?.rpc?.name
     ];
-    return candidates
-        .map(value => String(value ?? "").trim())
-        .find(value => value.length >= 2) ?? "";
+    return candidates.map(value => String(value ?? "").trim()).find(value => value.length >= 2) ?? "";
 }
 
-function remoteWidgetStyleFromApplication(application: any): { style: string; topLayout: "hero" | "contained"; bottomLayout: "stats" | "progress"; updatedAt: number; } | null {
+function remoteWidgetStyleFromApplication(
+    application: any
+): { style: string; topLayout: "hero" | "contained"; bottomLayout: "stats" | "progress"; updatedAt: number } | null {
     const match = String(applicationDescription(application) ?? "").match(REMOTE_WIDGET_STYLE_RE);
     if (!match) return null;
     try {
@@ -2309,7 +2835,10 @@ function remoteWidgetStyleFromApplication(application: any): { style: string; to
         return {
             style: raw.style,
             topLayout: raw.topLayout === "hero" || raw.topLayout === "contained" ? raw.topLayout : preset.topLayout,
-            bottomLayout: raw.bottomLayout === "stats" || raw.bottomLayout === "progress" ? raw.bottomLayout : preset.bottomLayout,
+            bottomLayout:
+                raw.bottomLayout === "stats" || raw.bottomLayout === "progress"
+                    ? raw.bottomLayout
+                    : preset.bottomLayout,
             updatedAt: Number.isSafeInteger(raw.updatedAt) && raw.updatedAt >= 0 ? raw.updatedAt : 0
         };
     } catch {
@@ -2318,7 +2847,9 @@ function remoteWidgetStyleFromApplication(application: any): { style: string; to
 }
 
 function remoteWidgetDescriptionFor(description: unknown, preset: WidgetStylePreset, updatedAt: number): string | null {
-    const base = String(description ?? "").replace(REMOTE_WIDGET_STYLE_ALL_RE, "").replace(/\s+$/, "");
+    const base = String(description ?? "")
+        .replace(REMOTE_WIDGET_STYLE_ALL_RE, "")
+        .replace(/\s+$/, "");
     const marker = `[DMWSTYLE1:${b64encode(JSON.stringify({ v: 1, style: preset.id, topLayout: preset.topLayout, bottomLayout: preset.bottomLayout, updatedAt }))}]`;
     const next = base ? `${base}\n\n${marker}` : marker;
     // Discord caps application descriptions. Never replace a user's existing
@@ -2687,11 +3218,65 @@ const WIDGET_CLIENT_SKIN_CSS = `
     overflow: visible !important;
     min-width: max-content !important;
 }
+
+/*
+ * Discord owns these profile rows (Checkpoint, Badges, and Orbs), so they
+ * cannot receive a widget-card marker without risking layout regressions.
+ * Give them a small, palette-driven surface instead: preserve Discord's
+ * sizing and controls while making the native rows feel like part of the
+ * selected profile skin.
+ */
+@keyframes dm-widget-profile-native-aura {
+    0%, 100% { opacity: .34; transform: translate3d(-2%, 0, 0) scale(1); }
+    50% { opacity: .72; transform: translate3d(2%, -1px, 0) scale(1.03); }
+}
+[data-dm-profile-native-section="true"] {
+    position: relative !important;
+    isolation: isolate;
+    overflow: hidden !important;
+    border: 1px solid color-mix(in srgb, var(--dmw-profile-accent) 42%, rgba(255,255,255,.09)) !important;
+    border-radius: 10px !important;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--dmw-profile-surface) 84%, #050713), color-mix(in srgb, var(--dmw-profile-secondary) 18%, var(--dmw-profile-surface))) !important;
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--dmw-profile-accent) 12%, transparent),
+        0 6px 18px color-mix(in srgb, var(--dmw-profile-accent) 13%, transparent),
+        inset 0 0 18px color-mix(in srgb, var(--dmw-profile-secondary) 13%, transparent) !important;
+}
+[data-dm-profile-native-section="true"]::before {
+    content: "";
+    position: absolute;
+    inset: -28% -12%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 42% 90% at 8% 12%, color-mix(in srgb, var(--dmw-profile-accent) 28%, transparent), transparent 72%),
+        radial-gradient(ellipse 46% 90% at 94% 88%, color-mix(in srgb, var(--dmw-profile-secondary) 24%, transparent), transparent 74%);
+    animation: dm-widget-profile-native-aura 7s ease-in-out infinite alternate;
+}
+[data-dm-profile-native-section="true"] > * {
+    position: relative;
+    z-index: 1;
+}
+[data-dm-profile-native-section="true"] svg,
+[data-dm-profile-native-section="true"] [class*="icon" i],
+[data-dm-profile-native-section="true"] [class*="badge" i] {
+    color: color-mix(in srgb, var(--dmw-profile-accent) 76%, white) !important;
+}
+[data-dm-profile-native-section="true"][data-dm-profile-native-kind="orbs"] {
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--dmw-profile-secondary) 18%, transparent),
+        0 0 22px color-mix(in srgb, var(--dmw-profile-accent) 18%, transparent),
+        inset 0 0 20px color-mix(in srgb, var(--dmw-profile-secondary) 16%, transparent) !important;
+}
+[data-dm-profile-native-section="true"][data-dm-profile-native-motion-paused="true"]::before {
+    animation-play-state: paused !important;
+}
 `;
 
 type WidgetSkinSnapshot = {
     attrs: Record<string, string | null>;
-    vars: Record<string, { value: string; priority: string; }>;
+    vars: Record<string, { value: string; priority: string }>;
 };
 
 const WIDGET_SKIN_ATTRS = [
@@ -2706,7 +3291,12 @@ const WIDGET_SKIN_ATTRS = [
     "data-dm-widget-bottom-layout",
     "data-dm-widget-playing-card"
 ];
-const WIDGET_SKIN_VARS = ["--dmw-skin-accent", "--dmw-skin-secondary", "--dmw-skin-surface", "--dmw-skin-animation-delay"];
+const WIDGET_SKIN_VARS = [
+    "--dmw-skin-accent",
+    "--dmw-skin-secondary",
+    "--dmw-skin-surface",
+    "--dmw-skin-animation-delay"
+];
 const widgetSkinRoots = new Map<HTMLElement, WidgetSkinSnapshot>();
 // Keep a timestamp for the last successful owner-style application. Discord
 // replaces profile cards in several React commits; a transient miss during
@@ -2715,7 +3305,7 @@ const widgetSkinLastSeenAt = new Map<HTMLElement, number>();
 type SurfaceSkinMode = "follow" | "independent" | "off";
 type SurfaceSkinSnapshot = {
     attrs: Record<string, string | null>;
-    vars: Record<string, { value: string; priority: string; }>;
+    vars: Record<string, { value: string; priority: string }>;
 };
 const SURFACE_SKIN_ATTRS = [
     "data-dm-widget-surface-root",
@@ -2731,18 +3321,34 @@ const SURFACE_SKIN_VARS = [
     "--dmw-avatar-pad"
 ];
 const surfaceSkinRoots = new Map<HTMLElement, SurfaceSkinSnapshot>();
-let activeDiscordConversationRowCache: { path: string; row: HTMLElement | null; } | null = null;
-type WidgetCardMatch = { appId: string; root: HTMLElement; };
-const widgetApplicationCache = new WeakMap<HTMLElement, {
-    match: WidgetCardMatch | null;
-    checkedAt: number;
-    epoch: number;
-    knownSignature: string;
-}>();
+type ProfileNativeSectionKind = "checkpoint" | "badges" | "orbs";
+type ProfileNativeSectionSnapshot = {
+    attrs: Record<string, string | null>;
+    vars: Record<string, { value: string; priority: string }>;
+};
+const PROFILE_NATIVE_SECTION_ATTRS = [
+    "data-dm-profile-native-section",
+    "data-dm-profile-native-kind",
+    "data-dm-profile-native-skin",
+    "data-dm-profile-native-motion-paused"
+];
+const PROFILE_NATIVE_SECTION_VARS = ["--dmw-profile-accent", "--dmw-profile-secondary", "--dmw-profile-surface"];
+const profileNativeSectionRoots = new Map<HTMLElement, ProfileNativeSectionSnapshot>();
+let activeDiscordConversationRowCache: { path: string; row: HTMLElement | null } | null = null;
+type WidgetCardMatch = { appId: string; root: HTMLElement };
+const widgetApplicationCache = new WeakMap<
+    HTMLElement,
+    {
+        match: WidgetCardMatch | null;
+        checkedAt: number;
+        epoch: number;
+        knownSignature: string;
+    }
+>();
 let widgetApplicationCacheEpoch = 0;
-const widgetOwnerCache = new WeakMap<HTMLElement, { userId: string | null; checkedAt: number; }>();
-type WidgetUserIdentity = { id: string; names: string[]; };
-let widgetUserIdentityIndex: { expiresAt: number; entries: WidgetUserIdentity[]; } | null = null;
+const widgetOwnerCache = new WeakMap<HTMLElement, { userId: string | null; checkedAt: number }>();
+type WidgetUserIdentity = { id: string; names: string[] };
+let widgetUserIdentityIndex: { expiresAt: number; entries: WidgetUserIdentity[] } | null = null;
 let widgetSkinStyleElement: HTMLStyleElement | null = null;
 let widgetSkinObserver: MutationObserver | null = null;
 let widgetSkinProfileMountObserver: MutationObserver | null = null;
@@ -2877,10 +3483,12 @@ function visibleWidgetCacheKey(appId: string, ownerKey: string): string {
 
 function attachedWidgetProfileIsFresh(): boolean {
     const accountId = String(currentUserSafe()?.id ?? "");
-    return !!accountId
-        && accountId === activeSlotsAccountId
-        && accountId === attachedWidgetProfileAccountId
-        && Date.now() - attachedWidgetProfileVerifiedAt <= ATTACHED_WIDGET_REFRESH_INTERVAL_MS * 2;
+    return (
+        !!accountId &&
+        accountId === activeSlotsAccountId &&
+        accountId === attachedWidgetProfileAccountId &&
+        Date.now() - attachedWidgetProfileVerifiedAt <= ATTACHED_WIDGET_REFRESH_INTERVAL_MS * 2
+    );
 }
 
 function attachedWidgetAppIdsForSlot(slotKey: string): string[] {
@@ -2891,8 +3499,9 @@ function attachedWidgetAppIdsForSlot(slotKey: string): string[] {
 }
 
 function selectedWidgetPreset(): WidgetStylePreset {
-    return WIDGET_STYLE_PRESETS.find(item => item.id === String(safeStore().widgetStyle ?? ""))
-        ?? WIDGET_STYLE_PRESETS[0];
+    return (
+        WIDGET_STYLE_PRESETS.find(item => item.id === String(safeStore().widgetStyle ?? "")) ?? WIDGET_STYLE_PRESETS[0]
+    );
 }
 
 function surfaceSkinMode(): SurfaceSkinMode {
@@ -2904,9 +3513,11 @@ function selectedSurfacePreset(active: Map<string, WidgetStylePreset>): WidgetSt
     const mode = surfaceSkinMode();
     if (mode === "off") return null;
     if (mode === "independent") {
-        return WIDGET_STYLE_PRESETS.find(item => item.id === String(safeStore().surfaceSkinStyle ?? "emberProtocol"))
-            ?? WIDGET_STYLE_PRESETS.find(item => item.id === "emberProtocol")
-            ?? WIDGET_STYLE_PRESETS[0];
+        return (
+            WIDGET_STYLE_PRESETS.find(item => item.id === String(safeStore().surfaceSkinStyle ?? "emberProtocol")) ??
+            WIDGET_STYLE_PRESETS.find(item => item.id === "emberProtocol") ??
+            WIDGET_STYLE_PRESETS[0]
+        );
     }
     // Follow mode preserves the look users already have on supported installs,
     // but only when a real attached widget style exists. It must not turn on a
@@ -2929,16 +3540,20 @@ function presetWithLayouts(
 
 function presetForSlot(slotKey: string): WidgetStylePreset {
     const slot = getSlot(slotKey);
-    const preset = WIDGET_STYLE_PRESETS.find(item => item.id === slot.widgetStyle)
+    const preset =
+        WIDGET_STYLE_PRESETS.find(item => item.id === slot.widgetStyle) ??
         // If an update left the per-slot DataStore entry behind, the global
         // gallery selection is still a useful recovery style. This keeps a
         // published card visibly skinned instead of silently falling back to
         // plain Discord until the user opens the editor again.
-        ?? selectedWidgetPreset();
+        selectedWidgetPreset();
     return presetWithLayouts(preset, slot.topLayout, slot.bottomLayout);
 }
 
-function profileWidgetEntries(profile: any, options: { allowPartial?: boolean; displayOnly?: boolean } = {}): any[] | null {
+function profileWidgetEntries(
+    profile: any,
+    options: { allowPartial?: boolean; displayOnly?: boolean } = {}
+): any[] | null {
     if (!profile || typeof profile !== "object") return null;
     // The renderer may receive a normalized Board entry whose application id
     // is exposed as the entry's own `id` plus an explicit widget/application
@@ -2946,10 +3561,10 @@ function profileWidgetEntries(profile: any, options: { allowPartial?: boolean; d
     // it is not safe for the /users/@me/widgets writer because a generic id
     // can also be a user, message, or configuration id.
     const applicationIdForScan = options.displayOnly ? profileWidgetDisplayApplicationId : profileWidgetApplicationId;
-    const candidates: Array<{ entries: any[]; appCount: number; explicit: boolean; complete: boolean; }> = [];
+    const candidates: Array<{ entries: any[]; appCount: number; explicit: boolean; complete: boolean }> = [];
     const visited = new WeakSet<object>();
     const queuedArrays = new WeakMap<object, number>();
-    const pending: Array<{ value: any; depth: number; widgetContext: boolean; }> = [
+    const pending: Array<{ value: any; depth: number; widgetContext: boolean }> = [
         { value: profile, depth: 0, widgetContext: false }
     ];
     let visitedNodes = 0;
@@ -2968,7 +3583,12 @@ function profileWidgetEntries(profile: any, options: { allowPartial?: boolean; d
                 if (widgetContext || appCount > 0) {
                     if (existingIndex === undefined) {
                         queuedArrays.set(value, candidates.length);
-                        candidates.push({ entries: value, appCount, explicit: widgetContext, complete: appCount === value.length });
+                        candidates.push({
+                            entries: value,
+                            appCount,
+                            explicit: widgetContext,
+                            complete: appCount === value.length
+                        });
                     } else if (widgetContext && !candidates[existingIndex].explicit) {
                         candidates[existingIndex].explicit = true;
                     }
@@ -2994,7 +3614,12 @@ function profileWidgetEntries(profile: any, options: { allowPartial?: boolean; d
     const complete = populated.filter(candidate => candidate.complete);
     if (complete.length) {
         // A stale empty wrapper should not beat the live nested list.
-        complete.sort((a, b) => Number(b.explicit) - Number(a.explicit) || b.appCount - a.appCount || b.entries.length - a.entries.length);
+        complete.sort(
+            (a, b) =>
+                Number(b.explicit) - Number(a.explicit) ||
+                b.appCount - a.appCount ||
+                b.entries.length - a.entries.length
+        );
         return complete[0].entries;
     }
     // A partial/unknown non-empty array is not proof of the complete Board.
@@ -3006,7 +3631,12 @@ function profileWidgetEntries(profile: any, options: { allowPartial?: boolean; d
         if (!options.allowPartial) return null;
         const partial = populated
             .slice()
-            .sort((a, b) => Number(b.explicit) - Number(a.explicit) || b.appCount - a.appCount || b.entries.length - a.entries.length)
+            .sort(
+                (a, b) =>
+                    Number(b.explicit) - Number(a.explicit) ||
+                    b.appCount - a.appCount ||
+                    b.entries.length - a.entries.length
+            )
             .map(candidate => candidate.entries.filter(widget => SNOWFLAKE.test(applicationIdForScan(widget))))
             .find(entries => entries.length > 0);
         return partial ?? null;
@@ -3108,7 +3738,7 @@ function profileWidgetApplicationId(widget: any): string {
     // generic visit cannot hide a later, valid app-id path.
     const visitedGeneric = new WeakSet<object>();
     const visitedApplication = new WeakSet<object>();
-    const pending: Array<{ value: any; depth: number; insideApplication: boolean; }> = [
+    const pending: Array<{ value: any; depth: number; insideApplication: boolean }> = [
         { value: widget, depth: 0, insideApplication: false }
     ];
     let visitedNodes = 0;
@@ -3119,13 +3749,18 @@ function profileWidgetApplicationId(widget: any): string {
         if (visited.has(value)) continue;
         visited.add(value);
         visitedNodes++;
-        const pairs = Array.isArray(value) ? value.map((entry, index) => [String(index), entry] as const) : Object.entries(value);
+        const pairs = Array.isArray(value)
+            ? value.map((entry, index) => [String(index), entry] as const)
+            : Object.entries(value);
         for (const [key, child] of pairs) {
             const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, "");
-            if ((normalizedKey === "applicationid" || normalizedKey === "appid") && SNOWFLAKE.test(String(child ?? ""))) return String(child);
-            if (insideApplication && normalizedKey === "id" && SNOWFLAKE.test(String(child ?? ""))) return String(child);
+            if ((normalizedKey === "applicationid" || normalizedKey === "appid") && SNOWFLAKE.test(String(child ?? "")))
+                return String(child);
+            if (insideApplication && normalizedKey === "id" && SNOWFLAKE.test(String(child ?? "")))
+                return String(child);
             if (child && typeof child === "object") {
-                const childInsideApplication = insideApplication || normalizedKey === "application" || normalizedKey === "app";
+                const childInsideApplication =
+                    insideApplication || normalizedKey === "application" || normalizedKey === "app";
                 pending.push({ value: child, depth: depth + 1, insideApplication: childInsideApplication });
             }
         }
@@ -3154,12 +3789,16 @@ function profileWidgetDisplayApplicationId(widget: any): string {
         widget?.data?.widget_type,
         widget?.data?.kind
     ].map(value => String(value ?? "").toLowerCase());
-    const hasExplicitWidgetType = ["widgetType", "widget_type", "applicationType", "application_type"]
-        .some(key => Object.prototype.hasOwnProperty.call(widget, key) || Object.prototype.hasOwnProperty.call(widget?.data ?? {}, key));
-    const hasWidgetSemantic = values.some(value => /application|widget|activity/.test(value))
-        || hasExplicitWidgetType
-        || !!widget?.widget
-        || !!widget?.data?.widget;
+    const hasExplicitWidgetType = ["widgetType", "widget_type", "applicationType", "application_type"].some(
+        key =>
+            Object.prototype.hasOwnProperty.call(widget, key) ||
+            Object.prototype.hasOwnProperty.call(widget?.data ?? {}, key)
+    );
+    const hasWidgetSemantic =
+        values.some(value => /application|widget|activity/.test(value)) ||
+        hasExplicitWidgetType ||
+        !!widget?.widget ||
+        !!widget?.data?.widget;
     if (!hasWidgetSemantic) return "";
 
     const directCandidates = [
@@ -3171,7 +3810,8 @@ function profileWidgetDisplayApplicationId(widget: any): string {
         widget?.data?.application?.id
     ];
     const directId = directCandidates.map(value => String(value ?? "")).find(value => SNOWFLAKE.test(value));
-    if (directId && values.some(value => /application|widget|activity|game|rich.?presence|rpc/.test(value))) return directId;
+    if (directId && values.some(value => /application|widget|activity|game|rich.?presence|rpc/.test(value)))
+        return directId;
 
     // Some profile payloads wrap the application in an activity/game envelope
     // and only expose `id` several levels down. This is intentionally a
@@ -3196,7 +3836,9 @@ function profileWidgetDisplayApplicationId(widget: any): string {
     ]);
     const explicitIdKeys = new Set(["applicationid", "application_id", "appid", "app_id"]);
     const seen = new WeakSet<object>();
-    const pending: Array<{ value: any; depth: number; semantic: boolean }> = [{ value: widget, depth: 0, semantic: false }];
+    const pending: Array<{ value: any; depth: number; semantic: boolean }> = [
+        { value: widget, depth: 0, semantic: false }
+    ];
     let budget = 192;
     while (pending.length && budget-- > 0) {
         const current = pending.shift();
@@ -3214,9 +3856,10 @@ function profileWidgetDisplayApplicationId(widget: any): string {
             if (explicitIdKeys.has(normalizedKey) && SNOWFLAKE.test(childText)) return childText;
             if (normalizedKey === "id" && semantic && SNOWFLAKE.test(childText)) return childText;
             if (child && typeof child === "object" && depth < 5) {
-                const childSemantic = semantic
-                    || semanticKeys.has(normalizedKey)
-                    || /^(application|app|widget|activity|game|rich.?presence|rpc)/.test(normalizedKey);
+                const childSemantic =
+                    semantic ||
+                    semanticKeys.has(normalizedKey) ||
+                    /^(application|app|widget|activity|game|rich.?presence|rpc)/.test(normalizedKey);
                 pending.push({ value: child, depth: depth + 1, semantic: childSemantic });
             }
         }
@@ -3264,13 +3907,16 @@ function publishedWidgetSnapshot(application: any, config: any): PublishedWidget
     const progressPercent = Number.isFinite(progressRaw) ? (progressRaw <= 1 ? progressRaw * 100 : progressRaw) : 0;
     const top = config?.surfaces?.widget_top;
     const topImage = top?.components?.contained_image ? "contained_image" : "hero_image";
-    const heroAssetKey = publishedConfigAsset(config, "widget_top", topImage, "image")
-        || publishedConfigAsset(config, "add_widget_preview", "hero_image", "image")
-        || publishedConfigAsset(config, "mini_profile", "hero_image", "image");
+    const heroAssetKey =
+        publishedConfigAsset(config, "widget_top", topImage, "image") ||
+        publishedConfigAsset(config, "add_widget_preview", "hero_image", "image") ||
+        publishedConfigAsset(config, "mini_profile", "hero_image", "image");
     const appId = String(application?.id ?? config?.application?.id ?? "");
     const icon = String(application?.icon ?? config?.application?.icon ?? "").trim();
     const appIconUrl = icon
-        ? (/^https?:\/\//i.test(icon) ? icon : `https://cdn.discordapp.com/app-icons/${appId}/${icon}.png?size=128`)
+        ? /^https?:\/\//i.test(icon)
+            ? icon
+            : `https://cdn.discordapp.com/app-icons/${appId}/${icon}.png?size=128`
         : "";
     return {
         appName: String(application?.name ?? config?.application?.name ?? config?.display_name ?? "").trim(),
@@ -3288,17 +3934,24 @@ function publishedWidgetSnapshot(application: any, config: any): PublishedWidget
 }
 
 function parsePublishedNumber(value: string): number | undefined {
-    const match = String(value ?? "").replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
+    const match = String(value ?? "")
+        .replace(/,/g, "")
+        .match(/-?\d+(?:\.\d+)?/);
     if (!match) return undefined;
     const number = Number(match[0]);
     return Number.isFinite(number) ? number : undefined;
 }
 
-function publishedStatParts(raw: string): { label: string; value: string; } {
+function publishedStatParts(raw: string): { label: string; value: string } {
     const divider = String(raw ?? "").indexOf("|");
     return divider < 0
         ? { label: "", value: String(raw ?? "").trim() }
-        : { label: String(raw).slice(0, divider).trim(), value: String(raw).slice(divider + 1).trim() };
+        : {
+              label: String(raw).slice(0, divider).trim(),
+              value: String(raw)
+                  .slice(divider + 1)
+                  .trim()
+          };
 }
 
 async function hydratePublishedWidgetContent(slotKey: string): Promise<PublishedWidgetSnapshot | null> {
@@ -3309,10 +3962,11 @@ async function hydratePublishedWidgetContent(slotKey: string): Promise<Published
     try {
         const application = await apiGet(`/applications/${id.appId}`);
         const list = await apiGet(`/applications/${id.appId}/widget-configs`);
-        const configs: any[] = Array.isArray(list) ? list : list?.configs ?? [];
-        const config = configs.find(item => String(item?.config_id ?? item?.configId ?? "") === id.configId)
-            ?? configs.find(item => item?.status === "published")
-            ?? configs[0];
+        const configs: any[] = Array.isArray(list) ? list : (list?.configs ?? []);
+        const config =
+            configs.find(item => String(item?.config_id ?? item?.configId ?? "") === id.configId) ??
+            configs.find(item => item?.status === "published") ??
+            configs[0];
         if (!config) return cached ?? null;
         const snapshot = publishedWidgetSnapshot(application, config);
         const next: WidgetIdentity = {
@@ -3349,16 +4003,18 @@ async function patchPublishedWidgetHero(slotKey: string, assetKey: string): Prom
     const id = getSlot(slotKey);
     if (!SNOWFLAKE.test(id.appId)) throw new Error("Create this widget first.");
     const list = await apiGet(`/applications/${id.appId}/widget-configs`);
-    const configs: any[] = Array.isArray(list) ? list : list?.configs ?? [];
-    const config = configs.find(item => String(item?.config_id ?? item?.configId ?? "") === id.configId)
-        ?? configs.find(item => item?.status === "published")
-        ?? configs[0];
+    const configs: any[] = Array.isArray(list) ? list : (list?.configs ?? []);
+    const config =
+        configs.find(item => String(item?.config_id ?? item?.configId ?? "") === id.configId) ??
+        configs.find(item => item?.status === "published") ??
+        configs[0];
     const configId = String(config?.config_id ?? config?.configId ?? id.configId);
     if (!config || !SNOWFLAKE.test(configId)) throw new Error("Discord did not return the published widget config.");
     const surfaces = config.surfaces ? JSON.parse(JSON.stringify(config.surfaces)) : null;
     if (!surfaces) throw new Error("Discord returned no widget surfaces, so the public card was left unchanged.");
     const replaced = replacePublishedWidgetImages(surfaces, assetKey);
-    if (!replaced) throw new Error("Discord returned no supported hero image field, so the public card was left unchanged.");
+    if (!replaced)
+        throw new Error("Discord returned no supported hero image field, so the public card was left unchanged.");
     await apiPatch(`/applications/${id.appId}/widget-configs/${configId}`, {
         surfaces,
         display_name: String(config.display_name ?? config.displayName ?? slotHeader(slotKey))
@@ -3386,12 +4042,16 @@ async function publishVanillaSkin(slotKey: string, preset: WidgetStylePreset): P
     // patch/publish fails, the old public image remains valid instead of
     // pointing at an asset we deleted during a half-complete replacement.
     await removeOldVanillaSkinAssets(id.appId, assetKey);
-    toast(`${SLOT_LABEL[slotKey] ?? slotKey} now has a static ${preset.name} hero for vanilla Discord viewers. Discordmaxxer installs still get the live skin.`, Toasts.Type.SUCCESS, 9500);
+    toast(
+        `${SLOT_LABEL[slotKey] ?? slotKey} now has a static ${preset.name} hero for vanilla Discord viewers. Discordmaxxer installs still get the live skin.`,
+        Toasts.Type.SUCCESS,
+        9500
+    );
 }
 
 function applyPublishedWidgetSnapshot(slotKey: string, snapshot: PublishedWidgetSnapshot): void {
     if (publishedWidgetHydrated.has(slotKey)) return;
-    const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+    const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
     const fill = (key: string, value: string, defaults: string[] = []) => {
         const current = String(store[key] ?? "").trim();
         if (value && (!current || defaults.includes(current))) store[key] = value;
@@ -3399,10 +4059,15 @@ function applyPublishedWidgetSnapshot(slotKey: string, snapshot: PublishedWidget
     const stats = snapshot.stats.map(publishedStatParts);
     fill("appIconUrl", snapshot.appIconUrl);
     if (snapshot.topLayout === "hero" || snapshot.topLayout === "contained") store.topLayout = snapshot.topLayout;
-    if (snapshot.bottomLayout === "stats" || snapshot.bottomLayout === "progress") store.bottomLayout = snapshot.bottomLayout;
+    if (snapshot.bottomLayout === "stats" || snapshot.bottomLayout === "progress")
+        store.bottomLayout = snapshot.bottomLayout;
     if (snapshot.bottomLayout === "progress") {
         fill("progressLabel", snapshot.progressLabel, ["Level 1", "Progress"]);
-        if (snapshot.progressPercent > 0 && (Number(store.progressPercent) === 50 || !Number.isFinite(Number(store.progressPercent)))) store.progressPercent = snapshot.progressPercent;
+        if (
+            snapshot.progressPercent > 0 &&
+            (Number(store.progressPercent) === 50 || !Number.isFinite(Number(store.progressPercent)))
+        )
+            store.progressPercent = snapshot.progressPercent;
     }
 
     if (slotKey === "none") {
@@ -3419,7 +4084,13 @@ function applyPublishedWidgetSnapshot(slotKey: string, snapshot: PublishedWidget
         const kd = parsePublishedNumber(stats[3]?.value ?? "");
         const hours = parsePublishedNumber(stats[4]?.value ?? "");
         const kills = parsePublishedNumber(stats[5]?.value ?? "");
-        fnStats = { ...(fnStats ?? {}), ...(wins === undefined ? {} : { wins }), ...(kd === undefined ? {} : { kd }), ...(hours === undefined ? {} : { minutesPlayed: hours * 60 }), ...(kills === undefined ? {} : { kills }) };
+        fnStats = {
+            ...(fnStats ?? {}),
+            ...(wins === undefined ? {} : { wins }),
+            ...(kd === undefined ? {} : { kd }),
+            ...(hours === undefined ? {} : { minutesPlayed: hours * 60 }),
+            ...(kills === undefined ? {} : { kills })
+        };
     } else if (slotKey === "valorant") {
         // Discord publishes the visible Riot name but never the private tag or
         // HenrikDev key. Keep the preview useful while leaving the valid
@@ -3452,11 +4123,7 @@ function inferWidgetSlot(application: any): string {
     return "none";
 }
 
-async function recoverAttachedWidgetIdentity(
-    slotKey: string,
-    appId: string,
-    configIdHint = ""
-): Promise<void> {
+async function recoverAttachedWidgetIdentity(slotKey: string, appId: string, configIdHint = ""): Promise<void> {
     if (!SNOWFLAKE.test(appId)) return;
     const current = getSlot(slotKey);
     // Never replace a different locally-known app in the same slot. A user can
@@ -3468,21 +4135,26 @@ async function recoverAttachedWidgetIdentity(
     if (!SNOWFLAKE.test(configId)) {
         try {
             const list = await apiGet(`/applications/${appId}/widget-configs`);
-            const arr: any[] = Array.isArray(list) ? list : list?.configs ?? [];
-            const found = arr.map(item => String(item?.config_id ?? item?.configId ?? item?.id ?? ""))
+            const arr: any[] = Array.isArray(list) ? list : (list?.configs ?? []);
+            const found = arr
+                .map(item => String(item?.config_id ?? item?.configId ?? item?.id ?? ""))
                 .find(value => SNOWFLAKE.test(value));
             if (found) configId = found;
-        } catch { /* a private/pre-GA app may hide config metadata */ }
+        } catch {
+            /* a private/pre-GA app may hide config metadata */
+        }
     }
 
     let heroAssetKey = current.heroAssetKey;
     if (!heroAssetKey) {
         try {
             const list = await apiGet(`/applications/${appId}/assets`);
-            const arr: any[] = Array.isArray(list) ? list : list?.assets ?? [];
-            heroAssetKey = arr.map(asset => String(asset?.key ?? asset?.name ?? ""))
-                .find(value => value.startsWith("hero")) ?? "";
-        } catch { /* republishConfig has its own best-effort asset recovery */ }
+            const arr: any[] = Array.isArray(list) ? list : (list?.assets ?? []);
+            heroAssetKey =
+                arr.map(asset => String(asset?.key ?? asset?.name ?? "")).find(value => value.startsWith("hero")) ?? "";
+        } catch {
+            /* republishConfig has its own best-effort asset recovery */
+        }
     }
 
     const next: WidgetIdentity = {
@@ -3559,7 +4231,11 @@ async function refreshAttachedWidgetStyles(force = false): Promise<void> {
             return;
         }
         const entries = widgets
-            .map(widget => ({ widget, appId: profileWidgetApplicationId(widget), configId: profileWidgetConfigId(widget) }))
+            .map(widget => ({
+                widget,
+                appId: profileWidgetApplicationId(widget),
+                configId: profileWidgetConfigId(widget)
+            }))
             .filter(entry => SNOWFLAKE.test(entry.appId));
         const ids: string[] = Array.from(new Set<string>(entries.map(entry => entry.appId)));
         const stored = new Map<string, string>();
@@ -3575,7 +4251,11 @@ async function refreshAttachedWidgetStyles(force = false): Promise<void> {
             const hasStoredSlot = stored.has(appId);
             let slotKey = stored.get(appId) ?? "";
             let application: any = null;
-            try { application = await fetchApplicationMetadata(appId); } catch { /* a private app may reject metadata */ }
+            try {
+                application = await fetchApplicationMetadata(appId);
+            } catch {
+                /* a private app may reject metadata */
+            }
             if (String(currentUserSafe()?.id ?? "") !== accountId || activeSlotsAccountId !== accountId) return;
             if (!slotKey) slotKey = inferWidgetSlot(application);
             if (slotKey === "fortnite" && application?.name) {
@@ -3585,7 +4265,9 @@ async function refreshAttachedWidgetStyles(force = false): Promise<void> {
                     void apiPatch(`/applications/${appId}`, { name: expected })
                         .then(() => {
                             application.name = expected;
-                            console.log(`[DMWidget] Sanitized Fortnite app name on Discord: "${rawName}" -> "${expected}"`);
+                            console.log(
+                                `[DMWidget] Sanitized Fortnite app name on Discord: "${rawName}" -> "${expected}"`
+                            );
                         })
                         .catch(e => console.warn("[DMWidget] Could not sanitize Fortnite app name:", e));
                 }
@@ -3596,8 +4278,12 @@ async function refreshAttachedWidgetStyles(force = false): Promise<void> {
                 // widget merely because that gallery happens to be selected.
                 // A valid remote marker still supports a custom card's skin.
                 if (remoteStyle) {
-                    const remotePreset = WIDGET_STYLE_PRESETS.find(item => item.id === remoteStyle.style) ?? WIDGET_STYLE_PRESETS[0];
-                    nextStyles.set(appId, presetWithLayouts(remotePreset, remoteStyle.topLayout, remoteStyle.bottomLayout));
+                    const remotePreset =
+                        WIDGET_STYLE_PRESETS.find(item => item.id === remoteStyle.style) ?? WIDGET_STYLE_PRESETS[0];
+                    nextStyles.set(
+                        appId,
+                        presetWithLayouts(remotePreset, remoteStyle.topLayout, remoteStyle.bottomLayout)
+                    );
                     nextSlots.set(appId, "none");
                     const appName = String(application?.name ?? "").trim();
                     nextHints.set(appId, appName ? [appName] : []);
@@ -3611,13 +4297,14 @@ async function refreshAttachedWidgetStyles(force = false): Promise<void> {
             const sameLocalApp = current.appId === appId;
             const localUpdatedAt = Number(current.widgetStyleUpdatedAt ?? 0);
             const localPreset = presetForSlot(slotKey);
-            const ownerLocalStyleIsCandidate = sameLocalApp
-                && current.widgetStyleSource !== "remote"
-                && (!remoteStyle
-                    || remoteStyle.updatedAt < localUpdatedAt
-                    || (remoteStyle.updatedAt === localUpdatedAt
-                        && current.widgetStyleSource === "local"
-                        && remoteStyle.style !== localPreset.id));
+            const ownerLocalStyleIsCandidate =
+                sameLocalApp &&
+                current.widgetStyleSource !== "remote" &&
+                (!remoteStyle ||
+                    remoteStyle.updatedAt < localUpdatedAt ||
+                    (remoteStyle.updatedAt === localUpdatedAt &&
+                        current.widgetStyleSource === "local" &&
+                        remoteStyle.style !== localPreset.id));
             if (ownerLocalStyleIsCandidate) {
                 ownerStyleBootstrapCandidates.push({
                     appId,
@@ -3627,19 +4314,32 @@ async function refreshAttachedWidgetStyles(force = false): Promise<void> {
                     updatedAt: localUpdatedAt
                 });
             }
-            const remoteWins = !!remoteStyle && (!sameLocalApp
-                || (remoteStyle.updatedAt > 0 && remoteStyle.updatedAt >= localUpdatedAt)
-                || (remoteStyle.updatedAt === 0 && sameLocalApp && current.widgetStyleSource !== "local"));
+            const remoteWins =
+                !!remoteStyle &&
+                (!sameLocalApp ||
+                    (remoteStyle.updatedAt > 0 && remoteStyle.updatedAt >= localUpdatedAt) ||
+                    (remoteStyle.updatedAt === 0 && sameLocalApp && current.widgetStyleSource !== "local"));
             if (remoteStyle && remoteWins) {
                 // Keep the per-app map authoritative when this profile's card
                 // is not the app currently cached in the local game slot. The
                 // slot itself is only safe to hydrate when it refers to the
                 // same attached application.
-                if (sameLocalApp && (remoteStyle.updatedAt >= localUpdatedAt || current.widgetStyleSource !== "local")) {
-                    const next = { ...current, widgetStyle: remoteStyle.style, widgetStyleSource: "remote" as const, widgetStyleUpdatedAt: remoteStyle.updatedAt, topLayout: remoteStyle.topLayout, bottomLayout: remoteStyle.bottomLayout };
+                if (
+                    sameLocalApp &&
+                    (remoteStyle.updatedAt >= localUpdatedAt || current.widgetStyleSource !== "local")
+                ) {
+                    const next = {
+                        ...current,
+                        widgetStyle: remoteStyle.style,
+                        widgetStyleSource: "remote" as const,
+                        widgetStyleUpdatedAt: remoteStyle.updatedAt,
+                        topLayout: remoteStyle.topLayout,
+                        bottomLayout: remoteStyle.bottomLayout
+                    };
                     if (JSON.stringify(next) !== JSON.stringify(current)) setSlot(slotKey, next);
                 }
-                const remotePreset = WIDGET_STYLE_PRESETS.find(item => item.id === remoteStyle.style) ?? presetForSlot(slotKey);
+                const remotePreset =
+                    WIDGET_STYLE_PRESETS.find(item => item.id === remoteStyle.style) ?? presetForSlot(slotKey);
                 nextStyles.set(appId, presetWithLayouts(remotePreset, remoteStyle.topLayout, remoteStyle.bottomLayout));
             } else {
                 nextStyles.set(appId, presetForSlot(slotKey));
@@ -3701,8 +4401,11 @@ async function repairOwnedWidgetStyleMarkers(): Promise<void> {
     await ensureSlots();
     const accountId = String(currentUserSafe()?.id ?? "");
     if (!accountId || !attachedWidgetProfileIsFresh()) return;
-    if (ownedWidgetMarkerRepairAccountId === accountId
-        && Date.now() - ownedWidgetMarkerRepairAt < OWNED_WIDGET_MARKER_REPAIR_INTERVAL_MS) return;
+    if (
+        ownedWidgetMarkerRepairAccountId === accountId &&
+        Date.now() - ownedWidgetMarkerRepairAt < OWNED_WIDGET_MARKER_REPAIR_INTERVAL_MS
+    )
+        return;
     if (ownedWidgetMarkerRepairPromise) {
         await ownedWidgetMarkerRepairPromise;
         return;
@@ -3721,7 +4424,8 @@ async function repairOwnedWidgetStyleMarkers(): Promise<void> {
         for (const [slotKey, appIds] of appIdsBySlot) {
             if (String(currentUserSafe()?.id ?? "") !== accountId || activeSlotsAccountId !== accountId) break;
             const current = getSlot(slotKey);
-            const basePreset = WIDGET_STYLE_PRESETS.find(item => item.id === current.widgetStyle) ?? presetForSlot(slotKey);
+            const basePreset =
+                WIDGET_STYLE_PRESETS.find(item => item.id === current.widgetStyle) ?? presetForSlot(slotKey);
             const rawUpdatedAt = Number(current.widgetStyleUpdatedAt ?? 0);
             const updatedAt = Number.isFinite(rawUpdatedAt) && rawUpdatedAt >= 0 ? rawUpdatedAt : 0;
             const preset = presetWithLayouts(basePreset, current.topLayout, current.bottomLayout);
@@ -3784,7 +4488,7 @@ function externalWidgetStyleSlot(): string {
 async function setWidgetStyleFromExternal(styleId: string): Promise<{ styleId: string; applied: number }> {
     await ensureSlots();
     const preset = widgetStylePreset(styleId);
-    const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+    const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
     const template = externalWidgetStyleSlot();
     const current = getSlot(template);
     const updatedAt = Math.max(Date.now(), Number(current.widgetStyleUpdatedAt ?? 0) + 1);
@@ -3816,7 +4520,9 @@ async function setWidgetStyleFromExternal(styleId: string): Promise<{ styleId: s
     // Keep the existing widget's shared style marker in sync just like the
     // native DMWidget picker. A remote publish failure must not undo the
     // instant local preview/reskin, so it is intentionally best-effort here.
-    void republishSelectedWidgetStyle(template).catch(error => console.warn("[DMWidget] external widget style publish failed:", error));
+    void republishSelectedWidgetStyle(template).catch(error =>
+        console.warn("[DMWidget] external widget style publish failed:", error)
+    );
     return { styleId: preset.id, applied };
 }
 
@@ -3845,7 +4551,8 @@ function knownWidgetHints(): Map<string, string[]> {
         const current = out.get(appId) ?? [];
         for (const value of values) {
             const clean = String(value ?? "").trim();
-            if (clean.length >= 3 && !/^(none|custom|my widget)$/i.test(clean) && !current.includes(clean)) current.push(clean);
+            if (clean.length >= 3 && !/^(none|custom|my widget)$/i.test(clean) && !current.includes(clean))
+                current.push(clean);
         }
         if (current.length) out.set(appId, current);
     };
@@ -3948,10 +4655,11 @@ function rememberVisibleWidgetStyleMiss(
     // genuinely removed marker to settle back to native Discord styling.
     const previous = visibleWidgetStyleMisses.get(cacheKey);
     const now = Date.now();
-    const firstMissedAt = previous && now - previous.firstMissedAt <= VISIBLE_WIDGET_STYLE_STALE_GRACE_MS
-        ? previous.firstMissedAt
-        : now;
-    const cleanHints = Array.from(new Set(hints.map(label => String(label ?? "").trim()).filter(label => label.length >= 3)));
+    const firstMissedAt =
+        previous && now - previous.firstMissedAt <= VISIBLE_WIDGET_STYLE_STALE_GRACE_MS ? previous.firstMissedAt : now;
+    const cleanHints = Array.from(
+        new Set(hints.map(label => String(label ?? "").trim()).filter(label => label.length >= 3))
+    );
     visibleWidgetStyleMisses.delete(cacheKey);
     visibleWidgetStyleMisses.set(cacheKey, {
         ...request,
@@ -3992,7 +4700,8 @@ function queueVisibleWidgetStyleHydration(requests: Iterable<VisibleWidgetStyleH
         const embeddedApplication = request.applicationHint;
         const embeddedStyle = remoteWidgetStyleFromApplication(embeddedApplication);
         if (embeddedStyle) {
-            const remotePreset = WIDGET_STYLE_PRESETS.find(item => item.id === embeddedStyle.style) ?? WIDGET_STYLE_PRESETS[0];
+            const remotePreset =
+                WIDGET_STYLE_PRESETS.find(item => item.id === embeddedStyle.style) ?? WIDGET_STYLE_PRESETS[0];
             const appName = applicationDisplayName(embeddedApplication);
             rememberVisibleWidgetStyle(cacheKey, {
                 appId,
@@ -4013,41 +4722,45 @@ function queueVisibleWidgetStyleHydration(requests: Iterable<VisibleWidgetStyleH
         if (missAt && now - missAt <= VISIBLE_WIDGET_STYLE_MISS_RETRY_MS) continue;
         if (visibleWidgetStyleRequests.has(cacheKey)) continue;
 
-        const task = fetchApplicationMetadata(appId).then(application => {
-            const remoteStyle = remoteWidgetStyleFromApplication(application);
-            if (remoteStyle) {
-                const remotePreset = WIDGET_STYLE_PRESETS.find(item => item.id === remoteStyle.style) ?? WIDGET_STYLE_PRESETS[0];
-                const appName = applicationDisplayName(application);
-                rememberVisibleWidgetStyle(cacheKey, {
-                    appId,
-                    ownerKey,
-                    ownerId,
-                    preset: presetWithLayouts(remotePreset, remoteStyle.topLayout, remoteStyle.bottomLayout),
-                    updatedAt: remoteStyle.updatedAt,
-                    checkedAt: Date.now(),
-                    hints: appName ? [appName] : []
-                });
-            } else {
-                // A missing marker means the owner's choice is not available
-                // to this client. Retry later; viewed profile cards remain
-                // native until the owner's marker is readable.
-                const appName = applicationDisplayName(application);
-                rememberVisibleWidgetStyleMiss(cacheKey, { appId, ownerKey, ownerId }, appName ? [appName] : []);
-            }
-            widgetApplicationCacheEpoch++;
-            scheduleWidgetSkinProfileFastScan();
-            scheduleWidgetSkinScan(true);
-        }).catch(() => {
-            // An unreadable marker is retried later. Do not borrow the
-            // viewer's skin for a foreign profile because that makes two
-            // accounts appear to share one widget configuration.
-            rememberVisibleWidgetStyleMiss(cacheKey, { appId, ownerKey, ownerId });
-            widgetApplicationCacheEpoch++;
-            scheduleWidgetSkinProfileFastScan();
-            scheduleWidgetSkinScan(true);
-        }).finally(() => {
-            visibleWidgetStyleRequests.delete(cacheKey);
-        });
+        const task = fetchApplicationMetadata(appId)
+            .then(application => {
+                const remoteStyle = remoteWidgetStyleFromApplication(application);
+                if (remoteStyle) {
+                    const remotePreset =
+                        WIDGET_STYLE_PRESETS.find(item => item.id === remoteStyle.style) ?? WIDGET_STYLE_PRESETS[0];
+                    const appName = applicationDisplayName(application);
+                    rememberVisibleWidgetStyle(cacheKey, {
+                        appId,
+                        ownerKey,
+                        ownerId,
+                        preset: presetWithLayouts(remotePreset, remoteStyle.topLayout, remoteStyle.bottomLayout),
+                        updatedAt: remoteStyle.updatedAt,
+                        checkedAt: Date.now(),
+                        hints: appName ? [appName] : []
+                    });
+                } else {
+                    // A missing marker means the owner's choice is not available
+                    // to this client. Retry later; viewed profile cards remain
+                    // native until the owner's marker is readable.
+                    const appName = applicationDisplayName(application);
+                    rememberVisibleWidgetStyleMiss(cacheKey, { appId, ownerKey, ownerId }, appName ? [appName] : []);
+                }
+                widgetApplicationCacheEpoch++;
+                scheduleWidgetSkinProfileFastScan();
+                scheduleWidgetSkinScan(true);
+            })
+            .catch(() => {
+                // An unreadable marker is retried later. Do not borrow the
+                // viewer's skin for a foreign profile because that makes two
+                // accounts appear to share one widget configuration.
+                rememberVisibleWidgetStyleMiss(cacheKey, { appId, ownerKey, ownerId });
+                widgetApplicationCacheEpoch++;
+                scheduleWidgetSkinProfileFastScan();
+                scheduleWidgetSkinScan(true);
+            })
+            .finally(() => {
+                visibleWidgetStyleRequests.delete(cacheKey);
+            });
         visibleWidgetStyleRequests.set(cacheKey, task);
     }
 }
@@ -4061,7 +4774,9 @@ function dispatchUserProfileSuccess(profile: any, userId?: string): void {
 
         const body = profile.userProfile ?? profile;
         if (body.user) {
-            try { dispatcher.dispatch({ type: "USER_UPDATE", user: body.user }); } catch {}
+            try {
+                dispatcher.dispatch({ type: "USER_UPDATE", user: body.user });
+            } catch {}
         }
         dispatcher.dispatch({
             type: "USER_PROFILE_FETCH_SUCCESS",
@@ -4088,14 +4803,18 @@ async function fetchUserProfileMetadata(userId: string): Promise<any> {
         // Do not stop on a cached profile shell whose widget list is empty;
         // UserProfileStore can be populated by the next route below.
         if (foreignProfileWidgetEntries(native, userId)?.length) return native;
-    } catch { /* fall through to the authenticated route fallbacks below */ }
+    } catch {
+        /* fall through to the authenticated route fallbacks below */
+    }
     try {
         native = await apiGet(`/users/${userId}/profile?with_mutual_guilds=false`);
         if (foreignProfileWidgetEntries(native, userId)?.length) {
             dispatchUserProfileSuccess(native, userId);
             return native;
         }
-    } catch { /* use the authenticated route fallback below */ }
+    } catch {
+        /* use the authenticated route fallback below */
+    }
     const direct = await directProfileMetadataGet(userId);
     const resolved = direct ?? native;
     if (resolved) dispatchUserProfileSuccess(resolved, userId);
@@ -4145,7 +4864,8 @@ function scheduleVisibleWidgetOwnerProfileRetry(ownerId: string): void {
 
     const timer = window.setTimeout(() => {
         visibleWidgetOwnerProfileRetryTimers.delete(ownerId);
-        if ((visibleWidgetOwnerProfileMisses.get(ownerId)?.count ?? 0) >= VISIBLE_WIDGET_OWNER_PROFILE_MISS_RETRY_MAX) return;
+        if ((visibleWidgetOwnerProfileMisses.get(ownerId)?.count ?? 0) >= VISIBLE_WIDGET_OWNER_PROFILE_MISS_RETRY_MAX)
+            return;
         // The profile store can be populated a moment after the first card
         // mount. Let the normal bounded visual scan discover it again instead
         // of keeping a foreign owner permanently marked as checked.
@@ -4173,40 +4893,43 @@ function queueVisibleWidgetOwnerProfileHydration(ownerId: string | null): void {
         visibleWidgetOwnerProfileCheckedAt.delete(oldest);
     }
 
-    const task = fetchUserProfileMetadata(normalized).then(profile => {
-        const widgets = foreignProfileWidgetEntries(profile, normalized);
-        if (!widgets) {
+    const task = fetchUserProfileMetadata(normalized)
+        .then(profile => {
+            const widgets = foreignProfileWidgetEntries(profile, normalized);
+            if (!widgets) {
+                scheduleVisibleWidgetOwnerProfileRetry(normalized);
+                return;
+            }
+            const hydrationRequests = new Map<string, VisibleWidgetStyleHydrationRequest>();
+            for (const widget of widgets.slice(0, 32)) {
+                const appId = profileWidgetDisplayApplicationId(widget);
+                if (!SNOWFLAKE.test(appId)) continue;
+                hydrationRequests.set(appId, {
+                    appId,
+                    ownerKey: `owner:${normalized}`,
+                    ownerId: normalized,
+                    applicationHint: widget
+                });
+            }
+            if (!hydrationRequests.size) {
+                scheduleVisibleWidgetOwnerProfileRetry(normalized);
+                return;
+            }
+            clearVisibleWidgetOwnerProfileRetry(normalized);
+            queueVisibleWidgetStyleHydration(hydrationRequests.values());
+        })
+        .catch(error => {
+            // Foreign profile reads are best-effort. A user without a published
+            // DMWidget marker must remain native, and a transient 403/route race
+            // must not affect the rest of Discord.
+            console.warn("[DMWidget] foreign profile widget metadata fallback skipped", normalized, error);
             scheduleVisibleWidgetOwnerProfileRetry(normalized);
-            return;
-        }
-        const hydrationRequests = new Map<string, VisibleWidgetStyleHydrationRequest>();
-        for (const widget of widgets.slice(0, 32)) {
-            const appId = profileWidgetDisplayApplicationId(widget);
-            if (!SNOWFLAKE.test(appId)) continue;
-            hydrationRequests.set(appId, {
-                appId,
-                ownerKey: `owner:${normalized}`,
-                ownerId: normalized,
-                applicationHint: widget
-            });
-        }
-        if (!hydrationRequests.size) {
-            scheduleVisibleWidgetOwnerProfileRetry(normalized);
-            return;
-        }
-        clearVisibleWidgetOwnerProfileRetry(normalized);
-        queueVisibleWidgetStyleHydration(hydrationRequests.values());
-    }).catch(error => {
-        // Foreign profile reads are best-effort. A user without a published
-        // DMWidget marker must remain native, and a transient 403/route race
-        // must not affect the rest of Discord.
-        console.warn("[DMWidget] foreign profile widget metadata fallback skipped", normalized, error);
-        scheduleVisibleWidgetOwnerProfileRetry(normalized);
-    }).finally(() => {
-        visibleWidgetOwnerProfileRequests.delete(normalized);
-        widgetApplicationCacheEpoch++;
-        scheduleWidgetSkinProfileFastScan();
-    });
+        })
+        .finally(() => {
+            visibleWidgetOwnerProfileRequests.delete(normalized);
+            widgetApplicationCacheEpoch++;
+            scheduleWidgetSkinProfileFastScan();
+        });
     visibleWidgetOwnerProfileRequests.set(normalized, task);
 }
 
@@ -4231,12 +4954,7 @@ function explicitWidgetApplicationId(element: Element, known: Set<string>, allow
 // attributes are inspected, and an id is accepted only when exactly one
 // Snowflake can be recovered from the bounded card subtree. This prevents a
 // user, message, channel, or guild id from becoming a widget skin key.
-const GENERIC_WIDGET_APPLICATION_ATTRIBUTE_NAMES = new Set([
-    "data-list-item-id",
-    "data-testid",
-    "aria-label",
-    "id"
-]);
+const GENERIC_WIDGET_APPLICATION_ATTRIBUTE_NAMES = new Set(["data-list-item-id", "data-testid", "aria-label", "id"]);
 const GENERIC_WIDGET_APPLICATION_SELECTOR = "[data-list-item-id],[data-testid],[aria-label],[id]";
 const GENERIC_WIDGET_APPLICATION_ATTRIBUTE_RE = /(?:application|app|activity|widget)/i;
 const GENERIC_WIDGET_APPLICATION_ID_RE = /(?:application|app|activity|widget)[^\d]{0,32}(\d{17,20})(?!\d)/i;
@@ -4250,8 +4968,11 @@ function genericWidgetApplicationId(element: Element, includeDescendants = true)
                 const name = attribute.name.toLowerCase();
                 const value = attribute.value.trim();
                 if (!value) continue;
-                if (!GENERIC_WIDGET_APPLICATION_ATTRIBUTE_NAMES.has(name)
-                    && !GENERIC_WIDGET_APPLICATION_ATTRIBUTE_RE.test(name)) continue;
+                if (
+                    !GENERIC_WIDGET_APPLICATION_ATTRIBUTE_NAMES.has(name) &&
+                    !GENERIC_WIDGET_APPLICATION_ATTRIBUTE_RE.test(name)
+                )
+                    continue;
 
                 const direct = applicationIdCandidate(value, new Set(), true);
                 if (direct) ids.add(direct);
@@ -4261,18 +4982,22 @@ function genericWidgetApplicationId(element: Element, includeDescendants = true)
                 if (urlId && SNOWFLAKE.test(urlId)) ids.add(urlId);
                 if (ids.size > 1) return;
             }
-        } catch { /* ignore a node that is being removed */ }
+        } catch {
+            /* ignore a node that is being removed */
+        }
     };
 
     inspect(element);
-    if (ids.size > 1 || !includeDescendants) return ids.size === 1 ? ids.values().next().value ?? null : null;
+    if (ids.size > 1 || !includeDescendants) return ids.size === 1 ? (ids.values().next().value ?? null) : null;
     try {
         for (const node of Array.from(element.querySelectorAll(GENERIC_WIDGET_APPLICATION_SELECTOR)).slice(0, 64)) {
             inspect(node);
             if (ids.size > 1) return null;
         }
-    } catch { /* ignore a tearing/partially-mounted profile card */ }
-    return ids.size === 1 ? ids.values().next().value ?? null : null;
+    } catch {
+        /* ignore a tearing/partially-mounted profile card */
+    }
+    return ids.size === 1 ? (ids.values().next().value ?? null) : null;
 }
 
 // The full profile Board currently omits application-id attributes from the
@@ -4298,7 +5023,9 @@ function mediaWidgetApplicationId(element: Element): string | null {
                 values.push(node.currentSrc);
                 values.push(node.src);
             }
-        } catch { /* ignore a node that is being removed */ }
+        } catch {
+            /* ignore a node that is being removed */
+        }
         for (const value of values) {
             const id = applicationIdFromWidgetMedia(value);
             if (!id) continue;
@@ -4310,11 +5037,13 @@ function mediaWidgetApplicationId(element: Element): string | null {
     inspect(element);
     try {
         for (const node of Array.from(element.querySelectorAll("img")).slice(0, 48)) inspect(node);
-    } catch { /* ignore a tearing/partially-mounted profile card */ }
+    } catch {
+        /* ignore a tearing/partially-mounted profile card */
+    }
 
     // Prefer the canonical app icon when a card also includes an app-assets
     // image. Otherwise require one unambiguous app id in this card subtree.
-    return iconId ?? (ids.size === 1 ? ids.values().next().value ?? null : null);
+    return iconId ?? (ids.size === 1 ? (ids.values().next().value ?? null) : null);
 }
 
 // The full profile Board sometimes keeps the application id in a plain DOM
@@ -4330,7 +5059,9 @@ function domApplicationId(element: Element, known: Set<string>, allowUnknown = f
         // which made opening a large profile surface needlessly expensive.
         const selector = WIDGET_APPLICATION_ID_ATTRIBUTES.map(attribute => `[${attribute}]`).join(",");
         nodes.push(...Array.from(element.querySelectorAll(selector)).slice(0, 96));
-    } catch { /* ignore malformed/tearing DOM */ }
+    } catch {
+        /* ignore malformed/tearing DOM */
+    }
     for (const node of nodes) {
         const explicit = explicitWidgetApplicationId(node, known, allowUnknown);
         if (explicit) return explicit;
@@ -4341,7 +5072,9 @@ function domApplicationId(element: Element, known: Set<string>, allowUnknown = f
             for (const attribute of Array.from(node.attributes)) {
                 if (known.has(attribute.value.trim())) return attribute.value.trim();
             }
-        } catch { /* ignore a node that is being removed */ }
+        } catch {
+            /* ignore a node that is being removed */
+        }
         const id = node.getAttribute("id");
         if (id && known.has(id)) return id;
     }
@@ -4356,14 +5089,26 @@ function domApplicationId(element: Element, known: Set<string>, allowUnknown = f
         // A profile/Board wrapper can contain several widget applications. Do
         // not let the first matching snowflake style the entire wrapper.
         if (matches.length === 1) return matches[0];
-    } catch { /* ignore transient detached nodes */ }
+    } catch {
+        /* ignore transient detached nodes */
+    }
     return null;
 }
 
-function reactApplicationId(element: Element, known: Set<string>, maxBudget = 1000, maxDepth = 16, allowUnknown = false): string | null {
+function reactApplicationId(
+    element: Element,
+    known: Set<string>,
+    maxBudget = 1000,
+    maxDepth = 16,
+    allowUnknown = false
+): string | null {
     const roots = Object.keys(element).filter(key => key.startsWith("__reactFiber") || key.startsWith("__reactProps"));
     const seen = new WeakSet<object>();
-    const queue: Array<{ value: any; depth: number; hint: string; }> = roots.map(key => ({ value: (element as any)[key], depth: 0, hint: key }));
+    const queue: Array<{ value: any; depth: number; hint: string }> = roots.map(key => ({
+        value: (element as any)[key],
+        depth: 0,
+        hint: key
+    }));
     let budget = maxBudget;
     while (queue.length && budget-- > 0) {
         const item = queue.shift()!;
@@ -4372,16 +5117,25 @@ function reactApplicationId(element: Element, known: Set<string>, maxBudget = 10
         if (seen.has(value)) continue;
         seen.add(value);
         let keys: string[];
-        try { keys = Object.keys(value).slice(0, 90); } catch { continue; }
+        try {
+            keys = Object.keys(value).slice(0, 90);
+        } catch {
+            continue;
+        }
         keys.sort((a, b) => {
-            const rank = (key: string) => /application|activity|pendingProps|memoizedProps|props|return|child/i.test(key) ? 0 : 1;
+            const rank = (key: string) =>
+                /application|activity|pendingProps|memoizedProps|props|return|child/i.test(key) ? 0 : 1;
             return rank(a) - rank(b);
         });
         for (const key of keys) {
             let child: any;
-            try { child = value[key]; } catch { continue; }
+            try {
+                child = value[key];
+            } catch {
+                continue;
+            }
             const lower = key.toLowerCase();
-            if ((lower === "applicationid" || lower === "application_id" || lower === "appid" || lower === "app_id")) {
+            if (lower === "applicationid" || lower === "application_id" || lower === "appid" || lower === "app_id") {
                 const id = applicationIdCandidate(child, known, allowUnknown);
                 if (id) return id;
             }
@@ -4393,7 +5147,8 @@ function reactApplicationId(element: Element, known: Set<string>, maxBudget = 10
                 const id = applicationIdCandidate(child.application_id, known, allowUnknown);
                 if (id) return id;
             }
-            if (child && (typeof child === "object" || typeof child === "function")) queue.push({ value: child, depth: item.depth + 1, hint: key });
+            if (child && (typeof child === "object" || typeof child === "function"))
+                queue.push({ value: child, depth: item.depth + 1, hint: key });
         }
     }
     return null;
@@ -4412,26 +5167,30 @@ function visibleWidgetApplicationId(element: HTMLElement): string | null {
             if (ids.size > 1) return null;
         }
         if (ids.size === 1) return ids.values().next().value ?? null;
-    } catch { /* ignore a tearing/partially-mounted profile card */ }
+    } catch {
+        /* ignore a tearing/partially-mounted profile card */
+    }
     const generic = genericWidgetApplicationId(element);
     if (generic) return generic;
     const mediaId = mediaWidgetApplicationId(element);
     if (mediaId) return mediaId;
     const directReact = reactApplicationId(element, empty, 450, 8, true);
     if (directReact) return directReact;
-    for (let current: HTMLElement | null = element.parentElement, depth = 0; current && depth < WIDGET_CARD_MAX_ANCESTOR_DEPTH; depth++, current = current.parentElement) {
-        const id = explicitWidgetApplicationId(current, empty, true)
-            ?? genericWidgetApplicationId(current, false)
-            ?? reactApplicationId(current, empty, 240, 6, true);
+    for (
+        let current: HTMLElement | null = element.parentElement, depth = 0;
+        current && depth < WIDGET_CARD_MAX_ANCESTOR_DEPTH;
+        depth++, current = current.parentElement
+    ) {
+        const id =
+            explicitWidgetApplicationId(current, empty, true) ??
+            genericWidgetApplicationId(current, false) ??
+            reactApplicationId(current, empty, 240, 6, true);
         if (id) return id;
     }
     return null;
 }
 
-function visibleWidgetHydrationApplicationId(
-    element: HTMLElement,
-    localHints: Map<string, string[]>
-): string | null {
+function visibleWidgetHydrationApplicationId(element: HTMLElement, localHints: Map<string, string[]>): string | null {
     const explicit = visibleWidgetApplicationId(element);
     if (explicit) return explicit;
     // A foreign profile Board often omits the application id from the visible
@@ -4463,7 +5222,7 @@ const WIDGET_CARD_SELECTOR = [
     '[data-list-item-id*="application" i]',
     // Some Board builds use semantic cards with no stable class token.
     // These are still filtered by widgetApplicationMatch/text hints below.
-    'article',
+    "article",
     '[role="article"]',
     'li[role="listitem"]',
     '[role="listitem"]'
@@ -4530,10 +5289,7 @@ const WIDGET_PROFILE_SURFACE_EXTRA_SELECTOR = [
     "[data-user-id][class*='profile' i]",
     "[data-userid][class*='popout' i]"
 ].join(",");
-const WIDGET_PROFILE_SURFACE_SELECTOR = [
-    WIDGET_SURFACE_SELECTOR,
-    WIDGET_PROFILE_SURFACE_EXTRA_SELECTOR
-].join(",");
+const WIDGET_PROFILE_SURFACE_SELECTOR = [WIDGET_SURFACE_SELECTOR, WIDGET_PROFILE_SURFACE_EXTRA_SELECTOR].join(",");
 
 function widgetSurfaceBoundaryLike(element: Element | null): boolean {
     if (!element) return false;
@@ -4566,12 +5322,9 @@ function widgetOwnerIdFromNode(node: Element): string | null {
         // on the same image. Prefer both sources so a foreign profile can be
         // identified after a modal remount instead of silently falling back
         // to the viewer's local widget map.
-        const sources = [
-            node.currentSrc,
-            node.src,
-            node.getAttribute("style"),
-            node.style.cssText
-        ].filter(Boolean).join(" ");
+        const sources = [node.currentSrc, node.src, node.getAttribute("style"), node.style.cssText]
+            .filter(Boolean)
+            .join(" ");
         const avatarMatch = sources.match(/\/avatars\/(\d{17,20})\//i);
         if (avatarMatch) return validWidgetOwnerId(avatarMatch[1]);
     }
@@ -4613,8 +5366,16 @@ function widgetOwnerIdFromReactValue(
         if (found) return found;
     }
     const identityKeys = [
-        "user", "profile", "account", "profileUser", "userData", "author",
-        "recipient", "member", "memberUser", "userInfo"
+        "user",
+        "profile",
+        "account",
+        "profileUser",
+        "userData",
+        "author",
+        "recipient",
+        "member",
+        "memberUser",
+        "userInfo"
     ];
     for (const key of identityKeys) {
         const nested = record[key];
@@ -4625,7 +5386,16 @@ function widgetOwnerIdFromReactValue(
         const found = widgetOwnerIdFromReactValue(nested, depth + 1, seen, budget);
         if (found) return found;
     }
-    for (const key of ["props", "memoizedProps", "pendingProps", "children", "child", "sibling", "return", "memoizedState"]) {
+    for (const key of [
+        "props",
+        "memoizedProps",
+        "pendingProps",
+        "children",
+        "child",
+        "sibling",
+        "return",
+        "memoizedState"
+    ]) {
         const nested = record[key];
         if (!nested || typeof nested !== "object") continue;
         const found = widgetOwnerIdFromReactValue(nested, depth + 1, seen, budget);
@@ -4648,12 +5418,14 @@ function widgetOwnerIdFromFiber(node: Element): string | null {
     while (curr && steps++ < 50) {
         const props = curr.memoizedProps || curr.pendingProps;
         if (props) {
-            const user = props.user || props.currentUser || props.targetUser || props.userProfile?.user || props.profile?.user;
-            const uid = validWidgetOwnerId(user?.id)
-                ?? validWidgetOwnerId(props.userId)
-                ?? validWidgetOwnerId(props.user_id)
-                ?? validWidgetOwnerId(props.userProfile?.userId)
-                ?? validWidgetOwnerId(props.profile?.userId);
+            const user =
+                props.user || props.currentUser || props.targetUser || props.userProfile?.user || props.profile?.user;
+            const uid =
+                validWidgetOwnerId(user?.id) ??
+                validWidgetOwnerId(props.userId) ??
+                validWidgetOwnerId(props.user_id) ??
+                validWidgetOwnerId(props.userProfile?.userId) ??
+                validWidgetOwnerId(props.profile?.userId);
             if (uid) return uid;
         }
         curr = curr.return;
@@ -4674,22 +5446,27 @@ function widgetOwnerIdFromReactNode(node: Element): string | null {
         try {
             const found = widgetOwnerIdFromReactValue((node as any)[key]);
             if (found) return found;
-        } catch { /* ignore a tearing React node */ }
+        } catch {
+            /* ignore a tearing React node */
+        }
     }
     return null;
 }
 
 function widgetIdentityNames(user: any): string[] {
-    const values = [
-        user?.username,
-        user?.globalName,
-        user?.global_name,
-        user?.displayName,
-        user?.display_name
-    ];
-    return Array.from(new Set(values
-        .map(value => String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase())
-        .filter(value => value.length >= 2)));
+    const values = [user?.username, user?.globalName, user?.global_name, user?.displayName, user?.display_name];
+    return Array.from(
+        new Set(
+            values
+                .map(value =>
+                    String(value ?? "")
+                        .trim()
+                        .replace(/\s+/g, " ")
+                        .toLocaleLowerCase()
+                )
+                .filter(value => value.length >= 2)
+        )
+    );
 }
 
 function widgetUserIdentityEntries(): WidgetUserIdentity[] {
@@ -4762,15 +5539,25 @@ function widgetProfileOwnerIdFromHeaderIdentity(surface: HTMLElement): string | 
             // make the exact cached-user fallback fail. Ignore nodes that
             // effectively cover the whole surface and keep looking for a
             // real card inside it.
-            if (surfaceRect.width > 0 && surfaceRect.height > 0
-                && rect.width >= surfaceRect.width * 0.82
-                && rect.height >= surfaceRect.height * 0.82) continue;
-            if (surfaceRect.width > 0 && surfaceRect.height > 0
-                && rect.top >= surfaceRect.top - 4 && rect.top < firstWidgetTop) {
+            if (
+                surfaceRect.width > 0 &&
+                surfaceRect.height > 0 &&
+                rect.width >= surfaceRect.width * 0.82 &&
+                rect.height >= surfaceRect.height * 0.82
+            )
+                continue;
+            if (
+                surfaceRect.width > 0 &&
+                surfaceRect.height > 0 &&
+                rect.top >= surfaceRect.top - 4 &&
+                rect.top < firstWidgetTop
+            ) {
                 firstWidgetTop = rect.top;
             }
         }
-    } catch { /* Discord can replace the portal while the probe is running. */ }
+    } catch {
+        /* Discord can replace the portal while the probe is running. */
+    }
 
     const selectors = [
         "[role='heading']",
@@ -4785,7 +5572,9 @@ function widgetProfileOwnerIdFromHeaderIdentity(surface: HTMLElement): string | 
     const nodes: HTMLElement[] = [];
     try {
         nodes.push(...Array.from(surface.querySelectorAll<HTMLElement>(selectors)).slice(0, 140));
-    } catch { /* the profile portal may be replacing this subtree */ }
+    } catch {
+        /* the profile portal may be replacing this subtree */
+    }
     if (!nodes.length) nodes.push(surface);
 
     const usableSurfaceRect = !!surfaceRect && surfaceRect.width > 0 && surfaceRect.height > 0;
@@ -4797,16 +5586,20 @@ function widgetProfileOwnerIdFromHeaderIdentity(surface: HTMLElement): string | 
 
         if (usableSurfaceRect) {
             const rect = node.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0
-                && (rect.bottom <= (surfaceRect?.top ?? 0) || rect.top >= firstWidgetTop + 8)) {
+            if (
+                rect.width > 0 &&
+                rect.height > 0 &&
+                (rect.bottom <= (surfaceRect?.top ?? 0) || rect.top >= firstWidgetTop + 8)
+            ) {
                 continue;
             }
         }
 
-        const text = `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("alt") ?? ""} ${node.textContent ?? ""}`
-            .replace(/\s+/g, " ")
-            .toLocaleLowerCase()
-            .slice(0, 700);
+        const text =
+            `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("alt") ?? ""} ${node.textContent ?? ""}`
+                .replace(/\s+/g, " ")
+                .toLocaleLowerCase()
+                .slice(0, 700);
         // A broad profile shell can contain multiple usernames. Only use a
         // compact header node for the exact-name fallback; the full shell is
         // a last resort when Discord exposes no header descendants at all.
@@ -4853,22 +5646,33 @@ function widgetProfileOwnerId(surface: HTMLElement | null): string | null {
     const seen = new Set<Element>();
     let current: HTMLElement | null = surface;
     for (let depth = 0; current && depth < 7; depth++, current = current.parentElement) {
-        if (!seen.has(current)) { seen.add(current); nodes.push(current); }
+        if (!seen.has(current)) {
+            seen.add(current);
+            nodes.push(current);
+        }
     }
     try {
-        const selector = WIDGET_OWNER_ATTRIBUTES.map(attribute => `[${attribute}]`).join(",")
-            + ",[href*='/users/'],[id*='user-'],[id*='profile-'],img"
-            + ",[role='img'],[aria-label*='avatar' i],[class*='avatar' i],[class*='profile' i]";
+        const selector =
+            WIDGET_OWNER_ATTRIBUTES.map(attribute => `[${attribute}]`).join(",") +
+            ",[href*='/users/'],[id*='user-'],[id*='profile-'],img" +
+            ",[role='img'],[aria-label*='avatar' i],[class*='avatar' i],[class*='profile' i]";
         for (const node of Array.from(surface.querySelectorAll<HTMLElement>(selector)).slice(0, 180)) {
-            if (!seen.has(node)) { seen.add(node); nodes.push(node); }
+            if (!seen.has(node)) {
+                seen.add(node);
+                nodes.push(node);
+            }
         }
-    } catch { /* Discord may replace the profile subtree during this probe. */ }
+    } catch {
+        /* Discord may replace the profile subtree during this probe. */
+    }
     // Prefer an explicit owner on the profile shell or one of the flair
     // markers. Those are authoritative. Only fall back to a single avatar
     // URL when the subtree contains one unambiguous account; returning the
     // first avatar found was the source of viewer-skin bleed when Discord
     // recycled a profile popout during a hover/open transition.
-    const directNodes = nodes.filter(node => node === surface || (node.parentElement && nodes.includes(node.parentElement)));
+    const directNodes = nodes.filter(
+        node => node === surface || (node.parentElement && nodes.includes(node.parentElement))
+    );
     let userId: string | null = null;
     for (const node of directNodes) {
         userId = widgetOwnerIdFromNode(node);
@@ -4907,10 +5711,15 @@ function widgetProfileOwnerId(surface: HTMLElement | null): string | null {
         };
         for (const node of directNodes) addReactProbe(node);
         try {
-            for (const node of Array.from(surface.querySelectorAll<HTMLElement>(
-                "[role='img'],[aria-label*='avatar' i],[class*='avatar' i],[class*='profile' i],[class*='header' i]"
-            )).slice(0, 32)) addReactProbe(node);
-        } catch { /* the profile portal may be replacing this subtree */ }
+            for (const node of Array.from(
+                surface.querySelectorAll<HTMLElement>(
+                    "[role='img'],[aria-label*='avatar' i],[class*='avatar' i],[class*='profile' i],[class*='header' i]"
+                )
+            ).slice(0, 32))
+                addReactProbe(node);
+        } catch {
+            /* the profile portal may be replacing this subtree */
+        }
         for (const node of reactProbeNodes) {
             userId = widgetOwnerIdFromReactNode(node);
             if (userId) break;
@@ -4922,8 +5731,7 @@ function widgetProfileOwnerId(surface: HTMLElement | null): string | null {
         // portal shell. Resolve only a unique, exact cached username from
         // Discord's UserStore; never guess from a display name or a generic
         // message author label.
-        userId = widgetProfileOwnerIdFromHeaderIdentity(surface)
-            ?? widgetProfileOwnerIdFromVisibleIdentity(surface);
+        userId = widgetProfileOwnerIdFromHeaderIdentity(surface) ?? widgetProfileOwnerIdFromVisibleIdentity(surface);
     }
     widgetOwnerCache.set(surface, { userId, checkedAt: now });
     return userId;
@@ -4936,13 +5744,18 @@ function widgetSurfaceForCard(card: HTMLElement): HTMLElement | null {
     // before the foreign profile boundary, leaving its card on the native
     // path. This remains bounded and only walks ancestors of an identified
     // widget card.
-    for (let current: HTMLElement | null = card.parentElement, depth = 0; current && depth < 24; depth++, current = current.parentElement) {
+    for (
+        let current: HTMLElement | null = card.parentElement, depth = 0;
+        current && depth < 24;
+        depth++, current = current.parentElement
+    ) {
         if (widgetSurfaceBoundaryLike(current)) surfaces.push(current);
     }
     // 1. Account popouts always belong to the signed-in user and contain the whole profile
-    const accountPopout = surfaces.find(surface =>
-        /(?:accountPopout|accountProfile)/i.test(surface.className || "")
-        || Boolean(surface.querySelector?.('[class*="accountPopout" i], [class*="accountProfile" i]'))
+    const accountPopout = surfaces.find(
+        surface =>
+            /(?:accountPopout|accountProfile)/i.test(surface.className || "") ||
+            Boolean(surface.querySelector?.('[class*="accountPopout" i], [class*="accountProfile" i]'))
     );
     if (accountPopout) return accountPopout;
 
@@ -4951,17 +5764,16 @@ function widgetSurfaceForCard(card: HTMLElement): HTMLElement | null {
     if (withOwner) return withOwner;
 
     // 3. Prefer an explicit dialog or profile container
-    const dialogOrPopout = surfaces.find(surface =>
-        surface.getAttribute("role") === "dialog"
-        || /(?:userPopout|profilePopout|userProfile|accountPopout)/i.test(surface.className || "")
+    const dialogOrPopout = surfaces.find(
+        surface =>
+            surface.getAttribute("role") === "dialog" ||
+            /(?:userPopout|profilePopout|userProfile|accountPopout)/i.test(surface.className || "")
     );
     if (dialogOrPopout) return dialogOrPopout;
 
     // 4. Prefer the outermost profile boundary (surfaces[surfaces.length - 1]),
     // which contains the header, banner, and avatar, not an inner sub-wrapper
-    return surfaces[surfaces.length - 1]
-        ?? surfaces[0]
-        ?? card.parentElement;
+    return surfaces[surfaces.length - 1] ?? surfaces[0] ?? card.parentElement;
 }
 
 function widgetSurfaceLooksProfileOwned(surface: HTMLElement | null): boolean {
@@ -4976,18 +5788,22 @@ function widgetSurfaceLooksProfileOwned(surface: HTMLElement | null): boolean {
     // different account while the owner's published marker is hydrating.
     const ownerSelector = WIDGET_OWNER_ATTRIBUTES.map(attribute => `[${attribute}]`).join(",");
     const hasExplicitOwner = surface.matches(ownerSelector) || Boolean(surface.querySelector(ownerSelector));
-    return role === "dialog"
-        || hasExplicitOwner
-        || widgetSurfaceBoundaryLike(surface)
-        || /profile|popout|user.?card|account.?popout|user.?profile|board/i.test(semantic);
+    return (
+        role === "dialog" ||
+        hasExplicitOwner ||
+        widgetSurfaceBoundaryLike(surface) ||
+        /profile|popout|user.?card|account.?popout|user.?profile|board/i.test(semantic)
+    );
 }
 
 function widgetSurfaceBelongsToCurrentUser(surface: HTMLElement | null): boolean {
     if (!surface) return false;
     // Account popouts always belong to the signed-in user
-    if (/(?:accountPopout|accountProfile)/i.test(surface.className || "")
-        || Boolean(surface.closest?.('[class*="accountPopout" i], [class*="accountProfile" i]'))
-        || Boolean(surface.querySelector?.('[class*="accountPopout" i], [class*="accountProfile" i]'))) {
+    if (
+        /(?:accountPopout|accountProfile)/i.test(surface.className || "") ||
+        Boolean(surface.closest?.('[class*="accountPopout" i], [class*="accountProfile" i]')) ||
+        Boolean(surface.querySelector?.('[class*="accountPopout" i], [class*="accountProfile" i]'))
+    ) {
         return true;
     }
     const textSample = (surface.textContent || "").slice(0, 3000);
@@ -5046,10 +5862,7 @@ function widgetStylesForSurface(
     return remote;
 }
 
-function widgetHintsForSurface(
-    local: Map<string, string[]>,
-    surface: HTMLElement | null
-): Map<string, string[]> {
+function widgetHintsForSurface(local: Map<string, string[]>, surface: HTMLElement | null): Map<string, string[]> {
     if (!widgetSurfaceLooksProfileOwned(surface)) return new Map(local);
     if (widgetSurfaceBelongsToCurrentUser(surface)) return new Map(local);
     const ownerId = widgetProfileOwnerId(surface);
@@ -5118,8 +5931,7 @@ function isOpenDiscordConversationPath(path = window.location.pathname): boolean
 
 function isDiscordChannelRow(element: HTMLElement): boolean {
     const className = typeof element.className === "string" ? element.className : "";
-    return element.tagName.toUpperCase() === "LI"
-        && /(?:^|[\s_-])channel(?:__|_)/i.test(className);
+    return element.tagName.toUpperCase() === "LI" && /(?:^|[\s_-])channel(?:__|_)/i.test(className);
 }
 
 function activeDiscordConversationPath(): string {
@@ -5138,7 +5950,15 @@ function discordConversationRowMatchesPath(element: HTMLElement, path: string): 
 function visibleDiscordConversationRow(element: HTMLElement): boolean {
     try {
         const rect = element.getBoundingClientRect();
-        if (rect.width < 40 || rect.height < 20 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) return false;
+        if (
+            rect.width < 40 ||
+            rect.height < 20 ||
+            rect.right <= 0 ||
+            rect.bottom <= 0 ||
+            rect.left >= window.innerWidth ||
+            rect.top >= window.innerHeight
+        )
+            return false;
         const computed = window.getComputedStyle(element);
         return computed.display !== "none" && computed.visibility !== "hidden" && Number(computed.opacity) > 0;
     } catch {
@@ -5149,13 +5969,22 @@ function visibleDiscordConversationRow(element: HTMLElement): boolean {
 function activeDiscordConversationRowScore(element: HTMLElement): number {
     let score = visibleDiscordConversationRow(element) ? 20 : 0;
     const anchor = element.querySelector<HTMLAnchorElement>('a[href^="/channels/@me/"]');
-    const ariaCurrent = `${element.getAttribute("aria-current") ?? ""} ${anchor?.getAttribute("aria-current") ?? ""}`.trim().toLowerCase();
-    const ariaSelected = `${element.getAttribute("aria-selected") ?? ""} ${anchor?.getAttribute("aria-selected") ?? ""}`.trim().toLowerCase();
-    const selectedDescendant = element.querySelector('[aria-current="page"], [aria-current="true"], [aria-selected="true"], [data-is-selected="true"]');
+    const ariaCurrent = `${element.getAttribute("aria-current") ?? ""} ${anchor?.getAttribute("aria-current") ?? ""}`
+        .trim()
+        .toLowerCase();
+    const ariaSelected = `${element.getAttribute("aria-selected") ?? ""} ${anchor?.getAttribute("aria-selected") ?? ""}`
+        .trim()
+        .toLowerCase();
+    const selectedDescendant = element.querySelector(
+        '[aria-current="page"], [aria-current="true"], [aria-selected="true"], [data-is-selected="true"]'
+    );
     if (ariaCurrent === "page" || ariaCurrent === "true" || ariaSelected === "true" || selectedDescendant) score += 100;
     const signal = `${typeof element.className === "string" ? element.className : ""} ${typeof anchor?.className === "string" ? anchor.className : ""}`;
-    if (/(?:^|[\s_-])(?:selected|current|active)(?:(?:__|_|-)[A-Za-z0-9]+|$)/i.test(signal)
-        || /(?:^|[\s_-])isSelected(?:__|_|-)?/i.test(signal)) score += 50;
+    if (
+        /(?:^|[\s_-])(?:selected|current|active)(?:(?:__|_|-)[A-Za-z0-9]+|$)/i.test(signal) ||
+        /(?:^|[\s_-])isSelected(?:__|_|-)?/i.test(signal)
+    )
+        score += 50;
     return score;
 }
 
@@ -5166,14 +5995,21 @@ function activeDiscordConversationRow(): HTMLElement | null {
         return null;
     }
     const cached = activeDiscordConversationRowCache;
-    if (cached?.path === path && cached.row?.isConnected && discordConversationRowMatchesPath(cached.row, path)) return cached.row;
+    if (cached?.path === path && cached.row?.isConnected && discordConversationRowMatchesPath(cached.row, path))
+        return cached.row;
     const candidates: HTMLElement[] = [];
     try {
-        for (const row of Array.from(document.querySelectorAll<HTMLElement>('li[class*="channel__"], li[class*="channel_"]'))) {
+        for (const row of Array.from(
+            document.querySelectorAll<HTMLElement>('li[class*="channel__"], li[class*="channel_"]')
+        )) {
             if (discordConversationRowMatchesPath(row, path)) candidates.push(row);
         }
-    } catch { /* ignore a row tree that is being replaced */ }
-    candidates.sort((left, right) => activeDiscordConversationRowScore(right) - activeDiscordConversationRowScore(left));
+    } catch {
+        /* ignore a row tree that is being replaced */
+    }
+    candidates.sort(
+        (left, right) => activeDiscordConversationRowScore(right) - activeDiscordConversationRowScore(left)
+    );
     const row = candidates[0] ?? null;
     activeDiscordConversationRowCache = { path, row };
     return row;
@@ -5191,11 +6027,17 @@ function isDiscordAccountPanel(element: HTMLElement): boolean {
 function isOpenDiscordConversationHeader(element: HTMLElement): boolean {
     if (!isOpenDiscordConversationPath()) return false;
     const className = typeof element.className === "string" ? element.className : "";
-    const inChatHeader = element.closest<HTMLElement>('section[class*="title"], header, [class*="chatHeader"], [class*="headerBar"], [class*="titleWrapper"]');
+    const inChatHeader = element.closest<HTMLElement>(
+        'section[class*="title"], header, [class*="chatHeader"], [class*="headerBar"], [class*="titleWrapper"]'
+    );
     if (!inChatHeader) return false;
-    if (/(?:^|[\s_-])hoverableContainer(?:__|_|-|$)/i.test(className) || className.includes("hoverableContainer")) return true;
+    if (/(?:^|[\s_-])hoverableContainer(?:__|_|-|$)/i.test(className) || className.includes("hoverableContainer"))
+        return true;
     const tagName = element.tagName.toUpperCase();
-    return (tagName === "H1" || tagName === "H2") && (/(?:^|[\s_-])title(?:__|_|-|$)/i.test(className) || className.toLowerCase().includes("title"));
+    return (
+        (tagName === "H1" || tagName === "H2") &&
+        (/(?:^|[\s_-])title(?:__|_|-|$)/i.test(className) || className.toLowerCase().includes("title"))
+    );
 }
 
 function isHeaderAvatarElement(element: HTMLElement): boolean {
@@ -5205,18 +6047,22 @@ function isHeaderAvatarElement(element: HTMLElement): boolean {
     if (tagName === "H1" || tagName === "H2" || tagName === "SECTION" || tagName === "HEADER") return false;
 
     const hasAvatarMedia = Boolean(
-        element.querySelector('svg foreignObject, img[class*="avatar"], img[src*="avatars"], svg[class*="mask"]')
-        || (tagName === "IMG" && (className.includes("avatar") || (element.getAttribute("src")?.includes("avatars") ?? false)))
+        element.querySelector('svg foreignObject, img[class*="avatar"], img[src*="avatars"], svg[class*="mask"]') ||
+        (tagName === "IMG" &&
+            (className.includes("avatar") || (element.getAttribute("src")?.includes("avatars") ?? false)))
     );
-    const hasAvatarClass = /(?:^|[\s_-])(?:avatar|clickableAvatar|avatarWrapper)(?:(?:__|_|-)[A-Za-z0-9]+|$)/i.test(className)
-        || (/(?:^|[\s_-])wrapper(?:(?:__|_|-)[A-Za-z0-9]+|$)/i.test(className) && hasAvatarMedia);
+    const hasAvatarClass =
+        /(?:^|[\s_-])(?:avatar|clickableAvatar|avatarWrapper)(?:(?:__|_|-)[A-Za-z0-9]+|$)/i.test(className) ||
+        (/(?:^|[\s_-])wrapper(?:(?:__|_|-)[A-Za-z0-9]+|$)/i.test(className) && hasAvatarMedia);
     const hasAvatarRole = element.getAttribute("role") === "img";
 
     if (hasAvatarMedia || hasAvatarClass || hasAvatarRole) {
         try {
             const rect = element.getBoundingClientRect();
             if (rect.width > 80 || rect.height > 80) return false;
-        } catch { /* ignore */ }
+        } catch {
+            /* ignore */
+        }
         return true;
     }
 
@@ -5239,7 +6085,12 @@ function findHeaderAvatarSibling(titleElement: HTMLElement): HTMLElement | null 
             prev = prev.previousElementSibling as HTMLElement | null;
         }
         const parent = current.parentElement;
-        if (!parent || /chatHeader|headerBar/i.test(parent.className) || parent.tagName.toUpperCase() === "HEADER" || parent.tagName.toUpperCase() === "SECTION") {
+        if (
+            !parent ||
+            /chatHeader|headerBar/i.test(parent.className) ||
+            parent.tagName.toUpperCase() === "HEADER" ||
+            parent.tagName.toUpperCase() === "SECTION"
+        ) {
             break;
         }
         current = parent;
@@ -5281,7 +6132,8 @@ function syncHeaderAvatarSurface(root: HTMLElement): void {
     if (root.dataset.dmWidgetHeaderWithAvatar !== "true") root.dataset.dmWidgetHeaderWithAvatar = "true";
     const offsetVal = `${offset}px`;
     const padVal = `${pad}px`;
-    if (root.style.getPropertyValue("--dmw-avatar-offset") !== offsetVal) root.style.setProperty("--dmw-avatar-offset", offsetVal);
+    if (root.style.getPropertyValue("--dmw-avatar-offset") !== offsetVal)
+        root.style.setProperty("--dmw-avatar-offset", offsetVal);
     if (root.style.getPropertyValue("--dmw-avatar-pad") !== padVal) root.style.setProperty("--dmw-avatar-pad", padVal);
 
     let parent = root.parentElement;
@@ -5296,9 +6148,11 @@ function syncHeaderAvatarSurface(root: HTMLElement): void {
 
 function discordSurfaceSkinTarget(element: HTMLElement): boolean {
     if (isDiscordMessageLike(element)) return false;
-    return isOpenDiscordConversationRow(element)
-        || isDiscordAccountPanel(element)
-        || isOpenDiscordConversationHeader(element);
+    return (
+        isOpenDiscordConversationRow(element) ||
+        isDiscordAccountPanel(element) ||
+        isOpenDiscordConversationHeader(element)
+    );
 }
 
 function discordSurfaceSkinBlocked(element: HTMLElement): boolean {
@@ -5310,10 +6164,15 @@ function discordSurfaceSkinBlocked(element: HTMLElement): boolean {
     if (/peopleListItem/i.test(className)) return true;
     // Active Now is a Discord card, but it is not one of the user's attached
     // widget cards. Keep it out of both the lightweight and full-card paths.
-    if (/(?:^|[\s_-])card(?:__|_)/i.test(className) && /active now|this section could be better/i.test(String(element.textContent ?? "").slice(0, 420))) return true;
+    if (
+        /(?:^|[\s_-])card(?:__|_)/i.test(className) &&
+        /active now|this section could be better/i.test(String(element.textContent ?? "").slice(0, 420))
+    )
+        return true;
     // Keep generic profile/popout/dialog shells out of the full-card resolver;
     // actual widget cards inside them are still found by the nested-card pass.
-    if (/(?:profile|popout)/i.test(`${className} ${role}`) && !/(?:card|widget|application)/i.test(className)) return true;
+    if (/(?:profile|popout)/i.test(`${className} ${role}`) && !/(?:card|widget|application)/i.test(className))
+        return true;
     if (role === "dialog" && !/(?:card|widget|application)/i.test(className)) return true;
     return false;
 }
@@ -5339,7 +6198,15 @@ function visibleSurfaceSkinTarget(element: HTMLElement): boolean {
         const compactConversationName = isOpenDiscordConversationHeader(element);
         const minimumWidth = compactConversationName ? 10 : 80;
         const minimumHeight = compactConversationName ? 12 : 24;
-        if (rect.width < minimumWidth || rect.height < minimumHeight || rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) return false;
+        if (
+            rect.width < minimumWidth ||
+            rect.height < minimumHeight ||
+            rect.right <= 0 ||
+            rect.bottom <= 0 ||
+            rect.left >= window.innerWidth ||
+            rect.top >= window.innerHeight
+        )
+            return false;
         const computed = window.getComputedStyle(element);
         return computed.display !== "none" && computed.visibility !== "hidden" && Number(computed.opacity) > 0;
     } catch {
@@ -5355,13 +6222,21 @@ function visibleSurfaceSkinTarget(element: HTMLElement): boolean {
 // families rather than matching arbitrary message text.
 function isDiscordMessageLike(element: HTMLElement | null): boolean {
     for (let current = element, depth = 0; current && depth < 10; depth++, current = current.parentElement) {
-        if (current.hasAttribute("data-message-id")
-            || current.hasAttribute("data-message-author-id")
-            || current.matches("[data-list-item-id^='chat-messages-' i], [id^='message-content-' i], [id^='message-username-' i]")) {
+        if (
+            current.hasAttribute("data-message-id") ||
+            current.hasAttribute("data-message-author-id") ||
+            current.matches(
+                "[data-list-item-id^='chat-messages-' i], [id^='message-content-' i], [id^='message-username-' i]"
+            )
+        ) {
             return true;
         }
         const className = typeof current.className === "string" ? current.className : "";
-        if (/(?:^|[\s_-])(?:message|messageContent|contents|cozyMessage|compactMessage)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)) {
+        if (
+            /(?:^|[\s_-])(?:message|messageContent|contents|cozyMessage|compactMessage)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(
+                className
+            )
+        ) {
             return true;
         }
     }
@@ -5374,13 +6249,17 @@ function widgetSurfaceLike(element: HTMLElement): boolean {
     const tagName = element.tagName.toUpperCase();
     if (isDiscordMessageLike(element)) return true;
     const semanticCard = tagName === "ARTICLE" || role === "article" || role === "listitem";
-    const explicitCard = /(?:^|[\s_-])card(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)
-        || /Card(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/.test(className);
+    const explicitCard =
+        /(?:^|[\s_-])card(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className) ||
+        /Card(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/.test(className);
     // A semantic/article card or an explicit *Card class is allowed to live
     // inside a profile surface. A generic profileWidget/profileApplication
     // wrapper is still rejected so the skin cannot cover the banner/avatar.
     if (semanticCard || explicitCard) return false;
-    return role === "dialog" || /profile|popout|header|body|modal|dialog|outer|inner|avatar|banner/i.test(`${className} ${role}`);
+    return (
+        role === "dialog" ||
+        /profile|popout|header|body|modal|dialog|outer|inner|avatar|banner/i.test(`${className} ${role}`)
+    );
 }
 
 function widgetCardLike(element: HTMLElement): boolean {
@@ -5396,8 +6275,11 @@ function widgetCardLike(element: HTMLElement): boolean {
     // and left the full Board plain while the compact popout still worked.
     // Keep the token boundary so profileWidget/profileApplication wrappers do
     // not become skin roots merely because they contain the word.
-    return /(?:^|[\s_-])(?:card|widget|application|activity)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)
-        || /(?:Card|Widget|Application|Activity)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/.test(className);
+    return (
+        /(?:^|[\s_-])(?:card|widget|application|activity)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(
+            className
+        ) || /(?:Card|Widget|Application|Activity)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/.test(className)
+    );
 }
 
 function widgetCardContainerLike(element: HTMLElement): boolean {
@@ -5423,17 +6305,24 @@ function widgetSkinCardCandidate(element: HTMLElement, appHints: string[] = [], 
     // example `ValツDiggy`), so insisting on a text boundary here rejects the
     // correct card even though the DOM has already identified its app.
     if (!appHints.length || knownAppId) return true;
-    const text = String(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 1800);
+    const text = String(element.textContent ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 1800);
     return widgetTextMatchesHints(text, appHints);
 }
 
 function widgetTextMatchesHints(text: string, appHints: string[]): boolean {
-    const normalized = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 1800);
+    const normalized = String(text ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 1800);
     if (!normalized) return false;
     return appHints.some(label => {
         const clean = label.trim();
         if (clean.length < 3) return false;
-        if (new RegExp(`(?:^|\\s|[·•|:/-])${escapeWidgetHint(clean)}(?:$|\\s|[·•|:/-])`, "i").test(normalized)) return true;
+        if (new RegExp(`(?:^|\\s|[·•|:/-])${escapeWidgetHint(clean)}(?:$|\\s|[·•|:/-])`, "i").test(normalized))
+            return true;
         // Discord sometimes concatenates adjacent text nodes when a card is
         // read through textContent (for example `ValRank: Diamond 3`). Keep
         // the boundary requirement on the left, but accept an uppercase
@@ -5450,10 +6339,8 @@ function widgetTextMatchesHints(text: string, appHints: string[]): boolean {
             // glyphs (for example `ValツDiggy`). Treat a non-ASCII character
             // as a boundary too, while keeping ASCII letters/digits strict so
             // labels such as `Valorant` cannot match the shorter `Val` hint.
-            const rightBoundary = !after
-                || /[\s·•|:/-]/.test(after)
-                || /[A-Z]/.test(after)
-                || !/[A-Za-z0-9]/.test(after);
+            const rightBoundary =
+                !after || /[\s·•|:/-]/.test(after) || /[A-Z]/.test(after) || !/[A-Za-z0-9]/.test(after);
             if (leftBoundary && rightBoundary) return true;
             offset = lowerText.indexOf(lowerLabel, offset + 1);
         }
@@ -5467,7 +6354,7 @@ function nestedWidgetCardRoot(surface: HTMLElement, appHints: string[]): HTMLEle
         // Board cards are present. Skip rather than skinning the first card.
         if (!appHints.length) return null;
         const candidates = Array.from(surface.querySelectorAll<HTMLElement>(WIDGET_CARD_SELECTOR)).slice(0, 180);
-        let best: { node: HTMLElement; score: number; } | null = null;
+        let best: { node: HTMLElement; score: number } | null = null;
         for (const candidate of candidates) {
             if (discordSurfaceSkinTarget(candidate) || discordSurfaceSkinBlocked(candidate)) continue;
             if (!widgetSkinCardCandidate(candidate, appHints)) continue;
@@ -5514,7 +6401,7 @@ function widgetCardRoot(element: HTMLElement, appId = "", hints?: Map<string, st
         const nested = nestedWidgetCardRoot(element, appHints);
         if (nested) return nested;
     }
-    const candidates: Array<{ node: HTMLElement; score: number; }> = [];
+    const candidates: Array<{ node: HTMLElement; score: number }> = [];
     let current: HTMLElement | null = element;
     for (let depth = 0; current && depth < WIDGET_CARD_MAX_ANCESTOR_DEPTH; depth++, current = current.parentElement) {
         try {
@@ -5534,9 +6421,13 @@ function widgetCardRoot(element: HTMLElement, appId = "", hints?: Map<string, st
             // Reading textContent is relatively expensive on the profile
             // wrapper. Only do it for card-like ancestors, and cap the amount
             // of text used for label matching.
-            const text = selectorMatch && appHints.length
-                ? String(current.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 1200)
-                : "";
+            const text =
+                selectorMatch && appHints.length
+                    ? String(current.textContent ?? "")
+                          .replace(/\s+/g, " ")
+                          .trim()
+                          .slice(0, 1200)
+                    : "";
             const labelMatch = !!text && widgetTextMatchesHints(text, appHints);
             // Discord's Board has several nested wrappers that all look like
             // cards. Score the wrapper that owns the widget label and has a
@@ -5554,7 +6445,9 @@ function widgetCardRoot(element: HTMLElement, appId = "", hints?: Map<string, st
             if (text.length >= 1200) score -= 20;
             if (rect.width > 520 || rect.height > 420) score -= 12;
             candidates.push({ node: current, score });
-        } catch { /* ignore a tearing/partially-mounted node */ }
+        } catch {
+            /* ignore a tearing/partially-mounted node */
+        }
     }
     candidates.sort((left, right) => right.score - left.score);
     return candidates[0]?.node ?? null;
@@ -5573,18 +6466,24 @@ function hintedWidgetApplicationId(element: HTMLElement, hints: Map<string, stri
         try {
             const rect = current.getBoundingClientRect();
             if (rect.width < 120 || rect.height < 40) continue;
-            text = String(current.textContent ?? "").replace(/\s+/g, " ").trim();
+            text = String(current.textContent ?? "")
+                .replace(/\s+/g, " ")
+                .trim();
             if (text.length > 2400) continue;
             const serialized = current.outerHTML;
             if (serialized.length > 24_000) continue;
             html = serialized.toLowerCase();
-        } catch { continue; }
+        } catch {
+            continue;
+        }
         const matches: string[] = [];
         for (const [appId, labels] of hints) {
-            const found = widgetTextMatchesHints(text, labels) || labels.some(label => {
-                const clean = label.trim().toLowerCase();
-                return clean.length >= 8 && html.includes(clean);
-            });
+            const found =
+                widgetTextMatchesHints(text, labels) ||
+                labels.some(label => {
+                    const clean = label.trim().toLowerCase();
+                    return clean.length >= 8 && html.includes(clean);
+                });
             if (found) matches.push(appId);
         }
         if (matches.length === 1) return matches[0];
@@ -5606,7 +6505,12 @@ function widgetApplicationMatch(
     // negative lookups for the duration of the normal reconciliation window so
     // unrelated Discord updates do not repeatedly inspect the same card tree.
     const cacheTtl = cached?.match ? 5000 : 2600;
-    if (cached && cached.epoch === widgetApplicationCacheEpoch && cached.knownSignature === knownSignature && now - cached.checkedAt < cacheTtl)
+    if (
+        cached &&
+        cached.epoch === widgetApplicationCacheEpoch &&
+        cached.knownSignature === knownSignature &&
+        now - cached.checkedAt < cacheTtl
+    )
         return cached.match && known.has(cached.match.appId) && cached.match.root.isConnected ? cached.match : null;
     const remember = (appId: string | null, related?: HTMLElement): WidgetCardMatch | null => {
         const root = appId ? widgetCardRoot(related ?? element, appId, hints) : null;
@@ -5664,9 +6568,15 @@ function unobserveWidgetSkinVisibility(root: HTMLElement): void {
 function widgetSkinRootIsVisible(root: HTMLElement): boolean {
     try {
         const rect = root.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0
-            || rect.right <= 0 || rect.bottom <= 0
-            || rect.left >= window.innerWidth || rect.top >= window.innerHeight) return false;
+        if (
+            rect.width <= 0 ||
+            rect.height <= 0 ||
+            rect.right <= 0 ||
+            rect.bottom <= 0 ||
+            rect.left >= window.innerWidth ||
+            rect.top >= window.innerHeight
+        )
+            return false;
 
         // IntersectionObserver normally accounts for these clips. Keep the
         // same small geometry check as a fallback for Discord's isolated
@@ -5678,8 +6588,11 @@ function widgetSkinRootIsVisible(root: HTMLElement): boolean {
             const clipsY = /^(?:hidden|clip|scroll|auto)$/.test(computed.overflowY);
             if (clipsX || clipsY) {
                 const clip = ancestor.getBoundingClientRect();
-                if ((clipsX && (rect.right <= clip.left || rect.left >= clip.right))
-                    || (clipsY && (rect.bottom <= clip.top || rect.top >= clip.bottom))) return false;
+                if (
+                    (clipsX && (rect.right <= clip.left || rect.left >= clip.right)) ||
+                    (clipsY && (rect.bottom <= clip.top || rect.top >= clip.bottom))
+                )
+                    return false;
             }
             if (ancestor === document.body) break;
         }
@@ -5742,19 +6655,22 @@ function observeWidgetSkinVisibility(root: HTMLElement): void {
 function startWidgetSkinVisibilityObserver(): void {
     if (widgetSkinVisibilityObserver || widgetSkinVisibilityRefreshHandler) return;
     if (typeof IntersectionObserver !== "undefined") {
-        widgetSkinVisibilityObserver = new IntersectionObserver(entries => {
-            for (const entry of entries) {
-                const root = entry.target instanceof HTMLElement ? entry.target : null;
-                if (!root || !widgetSkinVisibilityRoots.has(root)) continue;
-                if (!root.isConnected) {
-                    unobserveWidgetSkinVisibility(root);
-                } else if (entry.isIntersecting && entry.intersectionRatio > 0) {
-                    delete root.dataset.dmWidgetOffscreen;
-                } else {
-                    root.dataset.dmWidgetOffscreen = "true";
+        widgetSkinVisibilityObserver = new IntersectionObserver(
+            entries => {
+                for (const entry of entries) {
+                    const root = entry.target instanceof HTMLElement ? entry.target : null;
+                    if (!root || !widgetSkinVisibilityRoots.has(root)) continue;
+                    if (!root.isConnected) {
+                        unobserveWidgetSkinVisibility(root);
+                    } else if (entry.isIntersecting && entry.intersectionRatio > 0) {
+                        delete root.dataset.dmWidgetOffscreen;
+                    } else {
+                        root.dataset.dmWidgetOffscreen = "true";
+                    }
                 }
-            }
-        }, { root: null, threshold: 0 });
+            },
+            { root: null, threshold: 0 }
+        );
     }
     for (const root of Array.from(widgetSkinVisibilityRoots)) {
         if (!root.isConnected) unobserveWidgetSkinVisibility(root);
@@ -5769,7 +6685,8 @@ function startWidgetSkinVisibilityObserver(): void {
         window.removeEventListener("resize", refresh);
         window.visualViewport?.removeEventListener("resize", refresh);
         if (widgetSkinVisibilityRefreshFrame !== null) {
-            if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(widgetSkinVisibilityRefreshFrame);
+            if (typeof window.cancelAnimationFrame === "function")
+                window.cancelAnimationFrame(widgetSkinVisibilityRefreshFrame);
             else window.clearTimeout(widgetSkinVisibilityRefreshFrame);
             widgetSkinVisibilityRefreshFrame = null;
         }
@@ -5787,12 +6704,16 @@ function stopWidgetSkinVisibilityObserver(): void {
 }
 
 function reconcileWidgetSkinVisibilityTargets(): void {
-    if (!widgetSkinVisibilityObserver && !widgetSkinVisibilityRefreshHandler
-        && !document.hidden && !isWidgetPreviewMotionPaused()) {
+    if (
+        !widgetSkinVisibilityObserver &&
+        !widgetSkinVisibilityRefreshHandler &&
+        !document.hidden &&
+        !isWidgetPreviewMotionPaused()
+    ) {
         startWidgetSkinVisibilityObserver();
     }
     const roots = document.querySelectorAll<HTMLElement>(
-        '[data-dm-widget-card-root="true"], [data-dm-widget-surface-root="true"]'
+        '[data-dm-widget-card-root="true"], [data-dm-widget-surface-root="true"], [data-dm-profile-native-section="true"]'
     );
     for (const root of Array.from(roots).slice(0, 260)) {
         if (!root.isConnected) continue;
@@ -5820,11 +6741,13 @@ function restoreWidgetSkin(root: HTMLElement): void {
     }
     for (const attr of WIDGET_SKIN_ATTRS) {
         const value = snapshot.attrs[attr];
-        if (value === null) root.removeAttribute(attr); else root.setAttribute(attr, value);
+        if (value === null) root.removeAttribute(attr);
+        else root.setAttribute(attr, value);
     }
     for (const name of WIDGET_SKIN_VARS) {
         const value = snapshot.vars[name];
-        if (!value.value) root.style.removeProperty(name); else root.style.setProperty(name, value.value, value.priority);
+        if (!value.value) root.style.removeProperty(name);
+        else root.style.setProperty(name, value.value, value.priority);
     }
     widgetSkinRoots.delete(root);
     widgetSkinLastSeenAt.delete(root);
@@ -5858,11 +6781,13 @@ function restoreSurfaceSkin(root: HTMLElement): void {
     }
     for (const attr of SURFACE_SKIN_ATTRS) {
         const value = snapshot.attrs[attr];
-        if (value === null) root.removeAttribute(attr); else root.setAttribute(attr, value);
+        if (value === null) root.removeAttribute(attr);
+        else root.setAttribute(attr, value);
     }
     for (const name of SURFACE_SKIN_VARS) {
         const value = snapshot.vars[name];
-        if (!value.value) root.style.removeProperty(name); else root.style.setProperty(name, value.value, value.priority);
+        if (!value.value) root.style.removeProperty(name);
+        else root.style.setProperty(name, value.value, value.priority);
     }
     delete root.dataset.dmWidgetHeaderWithAvatar;
     delete root.dataset.dmWidgetAvatarGap;
@@ -5881,19 +6806,70 @@ function applySurfaceSkin(root: HTMLElement, preset: WidgetStylePreset): void {
     syncHeaderAvatarSurface(root);
     if (!surfaceSkinRoots.has(root)) {
         const attrs: Record<string, string | null> = {};
-        const vars: Record<string, { value: string; priority: string; }> = {};
+        const vars: Record<string, { value: string; priority: string }> = {};
         for (const attr of SURFACE_SKIN_ATTRS) attrs[attr] = root.getAttribute(attr);
-        for (const name of SURFACE_SKIN_VARS) vars[name] = { value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name) };
+        for (const name of SURFACE_SKIN_VARS)
+            vars[name] = { value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name) };
         surfaceSkinRoots.set(root, { attrs, vars });
     }
     const motionPaused = isWidgetPreviewMotionPaused() ? "true" : "false";
     root.dataset.dmWidgetSurfaceRoot = "true";
     if (root.dataset.dmWidgetSurfaceSkin !== preset.id) root.dataset.dmWidgetSurfaceSkin = preset.id;
     if (root.dataset.dmWidgetSurfaceMotion !== preset.motion) root.dataset.dmWidgetSurfaceMotion = preset.motion;
-    if (root.dataset.dmWidgetSurfaceMotionPaused !== motionPaused) root.dataset.dmWidgetSurfaceMotionPaused = motionPaused;
-    if (root.style.getPropertyValue("--dmw-surface-accent") !== preset.accent) root.style.setProperty("--dmw-surface-accent", preset.accent);
-    if (root.style.getPropertyValue("--dmw-surface-secondary") !== preset.secondary) root.style.setProperty("--dmw-surface-secondary", preset.secondary);
-    if (root.style.getPropertyValue("--dmw-surface-surface") !== preset.surface) root.style.setProperty("--dmw-surface-surface", preset.surface);
+    if (root.dataset.dmWidgetSurfaceMotionPaused !== motionPaused)
+        root.dataset.dmWidgetSurfaceMotionPaused = motionPaused;
+    if (root.style.getPropertyValue("--dmw-surface-accent") !== preset.accent)
+        root.style.setProperty("--dmw-surface-accent", preset.accent);
+    if (root.style.getPropertyValue("--dmw-surface-secondary") !== preset.secondary)
+        root.style.setProperty("--dmw-surface-secondary", preset.secondary);
+    if (root.style.getPropertyValue("--dmw-surface-surface") !== preset.surface)
+        root.style.setProperty("--dmw-surface-surface", preset.surface);
+}
+
+function restoreProfileNativeSection(root: HTMLElement): void {
+    unobserveWidgetSkinVisibility(root);
+    const snapshot = profileNativeSectionRoots.get(root);
+    if (!snapshot) {
+        for (const attr of PROFILE_NATIVE_SECTION_ATTRS) root.removeAttribute(attr);
+        for (const name of PROFILE_NATIVE_SECTION_VARS) root.style.removeProperty(name);
+        return;
+    }
+    for (const attr of PROFILE_NATIVE_SECTION_ATTRS) {
+        const value = snapshot.attrs[attr];
+        if (value === null) root.removeAttribute(attr);
+        else root.setAttribute(attr, value);
+    }
+    for (const name of PROFILE_NATIVE_SECTION_VARS) {
+        const value = snapshot.vars[name];
+        if (!value.value) root.style.removeProperty(name);
+        else root.style.setProperty(name, value.value, value.priority);
+    }
+    profileNativeSectionRoots.delete(root);
+}
+
+function applyProfileNativeSection(root: HTMLElement, kind: ProfileNativeSectionKind, preset: WidgetStylePreset): void {
+    observeWidgetSkinVisibility(root);
+    if (!profileNativeSectionRoots.has(root)) {
+        const attrs: Record<string, string | null> = {};
+        const vars: Record<string, { value: string; priority: string }> = {};
+        for (const attr of PROFILE_NATIVE_SECTION_ATTRS) attrs[attr] = root.getAttribute(attr);
+        for (const name of PROFILE_NATIVE_SECTION_VARS) {
+            vars[name] = { value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name) };
+        }
+        profileNativeSectionRoots.set(root, { attrs, vars });
+    }
+    const motionPaused = isWidgetPreviewMotionPaused() ? "true" : "false";
+    if (root.dataset.dmProfileNativeSection !== "true") root.dataset.dmProfileNativeSection = "true";
+    if (root.dataset.dmProfileNativeKind !== kind) root.dataset.dmProfileNativeKind = kind;
+    if (root.dataset.dmProfileNativeSkin !== preset.id) root.dataset.dmProfileNativeSkin = preset.id;
+    if (root.dataset.dmProfileNativeMotionPaused !== motionPaused)
+        root.dataset.dmProfileNativeMotionPaused = motionPaused;
+    if (root.style.getPropertyValue("--dmw-profile-accent") !== preset.accent)
+        root.style.setProperty("--dmw-profile-accent", preset.accent);
+    if (root.style.getPropertyValue("--dmw-profile-secondary") !== preset.secondary)
+        root.style.setProperty("--dmw-profile-secondary", preset.secondary);
+    if (root.style.getPropertyValue("--dmw-profile-surface") !== preset.surface)
+        root.style.setProperty("--dmw-profile-surface", preset.surface);
 }
 
 function scanWidgetSurfaceSkin(): number {
@@ -5912,7 +6888,10 @@ function scanWidgetSurfaceSkin(): number {
     let applied = 0;
     try {
         if (surfacePreset) {
-            const candidates = Array.from(document.querySelectorAll<HTMLElement>(WIDGET_SURFACE_SKIN_SELECTOR)).slice(0, 140);
+            const candidates = Array.from(document.querySelectorAll<HTMLElement>(WIDGET_SURFACE_SKIN_SELECTOR)).slice(
+                0,
+                140
+            );
             for (const candidate of candidates) {
                 if (surfaceSeen.size >= WIDGET_SURFACE_SKIN_MAX_ROOTS) break;
                 if (!discordSurfaceSkinTarget(candidate) || !visibleSurfaceSkinTarget(candidate)) continue;
@@ -5922,28 +6901,48 @@ function scanWidgetSurfaceSkin(): number {
                 // Clear a marker left by an older renderer before taking a
                 // fresh snapshot, otherwise restoration would preserve the
                 // stale cosmetic state instead of Discord's original state.
-                if (!surfaceSkinRoots.has(candidate) && candidate.dataset.dmWidgetSurfaceRoot === "true") restoreSurfaceSkin(candidate);
+                if (!surfaceSkinRoots.has(candidate) && candidate.dataset.dmWidgetSurfaceRoot === "true")
+                    restoreSurfaceSkin(candidate);
                 applySurfaceSkin(candidate, surfacePreset);
                 applied++;
             }
         }
         for (const root of Array.from(surfaceSkinRoots.keys())) {
-            if (!surfaceSeen.has(root) || !root.isConnected || !surfacePreset || !discordSurfaceSkinTarget(root)) restoreSurfaceSkin(root);
+            if (!surfaceSeen.has(root) || !root.isConnected || !surfacePreset || !discordSurfaceSkinTarget(root))
+                restoreSurfaceSkin(root);
         }
         // This also removes markers left by a previous hot reload when the
         // in-memory snapshot map is empty. Only the narrow surface marker is
         // touched here; widget-card roots are handled by the full pass.
-        for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-surface-root="true"]')).slice(0, 120)) {
-            if (!surfacePreset || !surfaceSeen.has(root) || !discordSurfaceSkinTarget(root) || !visibleSurfaceSkinTarget(root)) restoreSurfaceSkin(root);
+        for (const root of Array.from(
+            document.querySelectorAll<HTMLElement>('[data-dm-widget-surface-root="true"]')
+        ).slice(0, 120)) {
+            if (
+                !surfacePreset ||
+                !surfaceSeen.has(root) ||
+                !discordSurfaceSkinTarget(root) ||
+                !visibleSurfaceSkinTarget(root)
+            )
+                restoreSurfaceSkin(root);
         }
-    } catch { /* ignore a profile subtree that is being replaced */ }
+    } catch {
+        /* ignore a profile subtree that is being replaced */
+    }
     return applied;
 }
 
 function visibleWidgetSkinProfileSurface(element: HTMLElement): boolean {
     try {
         const rect = element.getBoundingClientRect();
-        if (rect.width < 80 || rect.height < 80 || rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) return false;
+        if (
+            rect.width < 80 ||
+            rect.height < 80 ||
+            rect.right <= 0 ||
+            rect.bottom <= 0 ||
+            rect.left >= window.innerWidth ||
+            rect.top >= window.innerHeight
+        )
+            return false;
         const computed = window.getComputedStyle(element);
         return computed.display !== "none" && computed.visibility !== "hidden" && Number(computed.opacity) > 0;
     } catch {
@@ -5954,14 +6953,18 @@ function visibleWidgetSkinProfileSurface(element: HTMLElement): boolean {
 function profileWidgetSurfaceActuallyMounted(): boolean {
     if (!document.body) return false;
     try {
-        const roots = Array.from(document.querySelectorAll<HTMLElement>([
-            "[role='dialog']",
-            "[class*='profileContent' i]",
-            "[class*='user-profile-sidebar' i]",
-            "[class*='userProfile' i]",
-            "[class*='profilePopout' i]",
-            "[class*='accountPopout' i]"
-        ].join(","))).slice(0, 16);
+        const roots = Array.from(
+            document.querySelectorAll<HTMLElement>(
+                [
+                    "[role='dialog']",
+                    "[class*='profileContent' i]",
+                    "[class*='user-profile-sidebar' i]",
+                    "[class*='userProfile' i]",
+                    "[class*='profilePopout' i]",
+                    "[class*='accountPopout' i]"
+                ].join(",")
+            )
+        ).slice(0, 16);
         for (const root of roots) {
             const signal = `${root.getAttribute("role") ?? ""} ${typeof root.className === "string" ? root.className : ""}`;
             if (!/profile|popout|dialog|accountPopout|userProfile|userPopout|board/i.test(signal)) continue;
@@ -5976,7 +6979,9 @@ function profileWidgetSurfaceActuallyMounted(): boolean {
                 return true;
             }
         }
-    } catch { /* ignore a profile tree being replaced during navigation */ }
+    } catch {
+        /* ignore a profile tree being replaced during navigation */
+    }
     return false;
 }
 
@@ -5985,9 +6990,11 @@ function profileWidgetScanPaused(): boolean {
     // window is visibly foregrounded. Keep the normal background safeguards,
     // but allow the narrow profile-card path when a real, visible Board card
     // is mounted. No profile card means no hidden-window work is performed.
-    return widgetSkinEditorOpen()
-        || widgetSkinRendererSuspended
-        || (document.hidden && !profileWidgetSurfaceActuallyMounted());
+    return (
+        widgetSkinEditorOpen() ||
+        widgetSkinRendererSuspended ||
+        (document.hidden && !profileWidgetSurfaceActuallyMounted())
+    );
 }
 
 function profileMountNodeLike(element: Element): boolean {
@@ -6004,10 +7011,110 @@ function profileMountMutationRelevant(records: MutationRecord[]): boolean {
         if (target?.closest?.(".vc-settings-tab, [class*='standardSidebarView']")) continue;
         if (target?.closest(WIDGET_PROFILE_SURFACE_SELECTOR)) return true;
         for (const node of Array.from(record.addedNodes).slice(0, 12)) {
-            if (node instanceof Element && (profileMountNodeLike(node) || !!node.querySelector?.(WIDGET_PROFILE_SURFACE_SELECTOR))) return true;
+            if (
+                node instanceof Element &&
+                (profileMountNodeLike(node) || !!node.querySelector?.(WIDGET_PROFILE_SURFACE_SELECTOR))
+            )
+                return true;
         }
     }
     return false;
+}
+
+const PROFILE_NATIVE_SECTION_KINDS: ProfileNativeSectionKind[] = ["checkpoint", "badges", "orbs"];
+const PROFILE_NATIVE_SECTION_PATTERNS: Record<ProfileNativeSectionKind, RegExp> = {
+    checkpoint: /\bcheckpoint(?:\s+\d{4})?\b/i,
+    badges: /\bbadges?\b/i,
+    orbs: /\b(?:\d+\s+)?orbs?\b/i
+};
+const PROFILE_NATIVE_SECTION_OTHER_PATTERNS: Record<ProfileNativeSectionKind, RegExp> = {
+    checkpoint: /\bbadges?\b|\borbs?\b/i,
+    badges: /\bcheckpoint(?:\s+\d{4})?\b|\borbs?\b/i,
+    orbs: /\bcheckpoint(?:\s+\d{4})?\b|\bbadges?\b/i
+};
+
+function profileNativeSectionText(element: HTMLElement): string {
+    return `${element.getAttribute("aria-label") ?? ""} ${element.textContent ?? ""}`
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 700);
+}
+
+function findProfileNativeSectionRoot(surface: HTMLElement, kind: ProfileNativeSectionKind): HTMLElement | null {
+    if (!visibleWidgetSkinProfileSurface(surface)) return null;
+    const surfaceRect = surface.getBoundingClientRect();
+    const surfaceArea = Math.max(1, surfaceRect.width * surfaceRect.height);
+    let best: HTMLElement | null = null;
+    let bestScore = -Infinity;
+    let candidates: HTMLElement[] = [];
+    try {
+        candidates = [
+            ...Array.from(surface.querySelectorAll<HTMLElement>("section, article, [role='button'], li, div")).slice(
+                0,
+                520
+            )
+        ];
+    } catch {
+        return null;
+    }
+    for (const candidate of candidates) {
+        if (!candidate.isConnected || candidate === surface) continue;
+        const rect = candidate.getBoundingClientRect();
+        if (rect.width < 140 || rect.height < 24 || rect.bottom <= 0 || rect.right <= 0) continue;
+        if (rect.width > surfaceRect.width * 0.98 || rect.height > Math.max(220, surfaceRect.height * 0.68)) continue;
+        const area = rect.width * rect.height;
+        if (area > surfaceArea * 0.68) continue;
+        const text = profileNativeSectionText(candidate);
+        if (!PROFILE_NATIVE_SECTION_PATTERNS[kind].test(text)) continue;
+        if (PROFILE_NATIVE_SECTION_OTHER_PATTERNS[kind].test(text)) continue;
+        if (text.length > 520) continue;
+        const computed = window.getComputedStyle(candidate);
+        if (computed.display === "none" || computed.visibility === "hidden" || Number(computed.opacity) <= 0) continue;
+
+        // Prefer the row/card that owns the label over a small text leaf, but
+        // never select a whole profile panel containing the other native rows.
+        let score = Math.min(area / surfaceArea, 0.42) * 100;
+        if (candidate.getAttribute("role") === "button") score += 22;
+        if (/section|article|item|row|card|button/i.test(`${candidate.tagName} ${candidate.className}`)) score += 8;
+        if (kind === "checkpoint" && text.length > 55) score += 6;
+        if (text.length < 18) score -= 5;
+        if (score > bestScore) {
+            best = candidate;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+function scanVisibleProfileNativeSections(
+    surfaces: HTMLElement[],
+    localActive: Map<string, WidgetStylePreset>
+): number {
+    const seen = new Set<HTMLElement>();
+    let applied = 0;
+    for (const surface of surfaces) {
+        if (!widgetSurfaceLooksProfileOwned(surface) || !visibleWidgetSkinProfileSurface(surface)) continue;
+        const effectiveActive = widgetStylesForSurface(localActive, surface);
+        const preset = selectedSurfacePreset(effectiveActive);
+        if (!preset) continue;
+        for (const kind of PROFILE_NATIVE_SECTION_KINDS) {
+            const root = findProfileNativeSectionRoot(surface, kind);
+            if (!root || seen.has(root)) continue;
+            applyProfileNativeSection(root, kind, preset);
+            seen.add(root);
+            applied++;
+        }
+    }
+    for (const root of Array.from(profileNativeSectionRoots.keys())) {
+        if (!seen.has(root) || !root.isConnected || !visibleWidgetSkinProfileSurface(root))
+            restoreProfileNativeSection(root);
+    }
+    for (const root of Array.from(
+        document.querySelectorAll<HTMLElement>('[data-dm-profile-native-section="true"]')
+    ).slice(0, 80)) {
+        if (!seen.has(root)) restoreProfileNativeSection(root);
+    }
+    return applied;
 }
 
 // Profile cards can be committed after the avatar/banner shell and inside a
@@ -6025,7 +7132,9 @@ function scanVisibleProfileWidgetCards(): number {
     // profile owner is allowed to style it; a viewer's local map is never a
     // valid cross-account fallback.
     const initialHints = visibleProfileWidgetHints(localHints);
-    const initialHintLabels = Array.from(initialHints.values()).flat().filter(label => label.length >= 3);
+    const initialHintLabels = Array.from(initialHints.values())
+        .flat()
+        .filter(label => label.length >= 3);
     const explicitSelector = WIDGET_APPLICATION_ID_ATTRIBUTES.map(attribute => `[${attribute}]`).join(",");
     const candidates = new Set<HTMLElement>();
     const explicitCandidates: HTMLElement[] = [];
@@ -6038,7 +7147,11 @@ function scanVisibleProfileWidgetCards(): number {
     };
     const surfaces: HTMLElement[] = [];
     try {
-        for (const candidate of Array.from(document.querySelectorAll<HTMLElement>(`${WIDGET_PROFILE_SURFACE_SELECTOR},${PLAYING_CARD_PROFILE_SURFACE_SELECTOR}`)).slice(0, 48)) {
+        for (const candidate of Array.from(
+            document.querySelectorAll<HTMLElement>(
+                `${WIDGET_PROFILE_SURFACE_SELECTOR},${PLAYING_CARD_PROFILE_SURFACE_SELECTOR}`
+            )
+        ).slice(0, 48)) {
             if (!visibleWidgetSkinProfileSurface(candidate)) continue;
             // Broad profile selectors often return every nested wrapper in a
             // popout. Scan the outer visible surface once instead of repeating
@@ -6055,13 +7168,19 @@ function scanVisibleProfileWidgetCards(): number {
         if (surfaces.length < WIDGET_SKIN_PROFILE_SURFACE_MAX) {
             for (const card of Array.from(document.querySelectorAll<HTMLElement>(WIDGET_CARD_SELECTOR)).slice(0, 160)) {
                 if (!visibleWidgetSkinProfileSurface(card)) continue;
-                const isCandidate = !!visibleWidgetApplicationId(card)
-                    || isDiscordmaxxerPlayingCard(card)
-                    || widgetSkinCardCandidate(card, initialHintLabels);
+                const isCandidate =
+                    !!visibleWidgetApplicationId(card) ||
+                    isDiscordmaxxerPlayingCard(card) ||
+                    widgetSkinCardCandidate(card, initialHintLabels);
                 if (!isCandidate) continue;
                 const surface = widgetSurfaceForCard(card);
                 if (!surface || !widgetSurfaceLooksProfileOwned(surface)) continue;
-                if (surfaces.some(existing => existing === surface || existing.contains(surface) || surface.contains(existing))) continue;
+                if (
+                    surfaces.some(
+                        existing => existing === surface || existing.contains(surface) || surface.contains(existing)
+                    )
+                )
+                    continue;
                 surfaces.push(surface);
                 if (surfaces.length >= WIDGET_SKIN_PROFILE_SURFACE_MAX) break;
             }
@@ -6075,11 +7194,14 @@ function scanVisibleProfileWidgetCards(): number {
             if (ownerId && widgetSurfaceLooksProfileOwned(surface)) {
                 queueVisibleWidgetOwnerProfileHydration(ownerId);
             }
-            if (surface.matches(explicitSelector)) addCandidate(explicitCandidates, surface, WIDGET_SKIN_PROFILE_EXPLICIT_CANDIDATE_MAX);
+            if (surface.matches(explicitSelector))
+                addCandidate(explicitCandidates, surface, WIDGET_SKIN_PROFILE_EXPLICIT_CANDIDATE_MAX);
             for (const node of Array.from(surface.querySelectorAll<HTMLElement>(explicitSelector)).slice(0, 32)) {
                 addCandidate(explicitCandidates, node, WIDGET_SKIN_PROFILE_EXPLICIT_CANDIDATE_MAX);
             }
-            for (const candidate of Array.from(surface.querySelectorAll<HTMLElement>(`${WIDGET_CARD_SELECTOR},${PLAYING_CARD_SELECTOR}`)).slice(0, 96)) {
+            for (const candidate of Array.from(
+                surface.querySelectorAll<HTMLElement>(`${WIDGET_CARD_SELECTOR},${PLAYING_CARD_SELECTOR}`)
+            ).slice(0, 96)) {
                 if (isDiscordmaxxerPlayingCard(candidate)) {
                     addCandidate(playingCandidates, candidate, WIDGET_SKIN_PROFILE_CARD_CANDIDATE_MAX);
                     continue;
@@ -6088,7 +7210,9 @@ function scanVisibleProfileWidgetCards(): number {
                 addCandidate(hintedCardCandidates, candidate, WIDGET_SKIN_PROFILE_CARD_CANDIDATE_MAX);
             }
         }
-    } catch { /* ignore a profile surface that is being replaced */ }
+    } catch {
+        /* ignore a profile surface that is being replaced */
+    }
     const discovered = new Map<string, VisibleWidgetStyleHydrationRequest>();
     for (const candidate of [...explicitCandidates, ...hintedCardCandidates].slice(0, WIDGET_SKIN_PROFILE_MATCH_MAX)) {
         const appId = visibleWidgetHydrationApplicationId(candidate, initialHints);
@@ -6110,6 +7234,7 @@ function scanVisibleProfileWidgetCards(): number {
     queueVisibleWidgetStyleHydration(discovered.values());
     const active = visibleProfileWidgetStyles();
     const ordered = [...explicitCandidates, ...hintedCardCandidates];
+    let applied = scanVisibleProfileNativeSections(surfaces, localActive);
     // Keep the local map in the fast path for the viewer's own profile and
     // normal Discord chrome. widgetStylesForSurface() still removes it for a
     // foreign profile surface, so this does not make one account's skin bleed
@@ -6117,7 +7242,6 @@ function scanVisibleProfileWidgetCards(): number {
     if (!active.size && !localActive.size && !playingCandidates.length) return 0;
     if (!ordered.length && !playingCandidates.length) return 0;
     const seen = new Set<HTMLElement>();
-    let applied = 0;
     for (const candidate of ordered.slice(0, WIDGET_SKIN_PROFILE_MATCH_MAX)) {
         const surface = widgetSurfaceForCard(candidate);
         const effectiveActive = widgetStylesForSurface(localActive, surface);
@@ -6139,7 +7263,9 @@ function scanVisibleProfileWidgetCards(): number {
         try {
             const rect = root.getBoundingClientRect();
             if (rect.width < 20 || rect.height < 12 || rect.right <= 0 || rect.bottom <= 0) continue;
-        } catch { continue; }
+        } catch {
+            continue;
+        }
         if (discordSurfaceSkinTarget(root)) {
             restoreWidgetSkin(root);
             // Surface chrome belongs to the signed-in account. A viewed
@@ -6182,11 +7308,13 @@ function clearUnmarkedWidgetSkinTargets(): void {
         // A previous renderer can leave the playing-card host marker behind
         // even though the corresponding in-memory set no longer exists.
         // Remove only this private marker; Discord does not use it.
-        for (const host of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-playing-card-host="true"]')).slice(0, 80)) {
+        for (const host of Array.from(
+            document.querySelectorAll<HTMLElement>('[data-dm-widget-playing-card-host="true"]')
+        ).slice(0, 80)) {
             host.removeAttribute("data-dm-widget-playing-card-host");
         }
         widgetSkinPlayingCardHosts.clear();
-        const stale = document.querySelectorAll<HTMLElement>('[data-dm-widget-skin]');
+        const stale = document.querySelectorAll<HTMLElement>("[data-dm-widget-skin]");
         for (const root of Array.from(stale).slice(0, 80)) {
             if (discordSurfaceSkinTarget(root) || discordSurfaceSkinBlocked(root)) {
                 clearWidgetSkinRoot(root);
@@ -6196,7 +7324,8 @@ function clearUnmarkedWidgetSkinTargets(): void {
             // cardsList as a card root. It is still stale even though it has
             // the root marker, because only the visible child card should be
             // styled.
-            if (root.dataset.dmWidgetCardRoot === "true" && widgetCardLike(root) && !widgetCardContainerLike(root)) continue;
+            if (root.dataset.dmWidgetCardRoot === "true" && widgetCardLike(root) && !widgetCardContainerLike(root))
+                continue;
             clearWidgetSkinRoot(root);
         }
         // A hot reload can leave the lightweight marker in the document even
@@ -6206,7 +7335,13 @@ function clearUnmarkedWidgetSkinTargets(): void {
         for (const root of Array.from(staleSurfaces).slice(0, 80)) {
             if (!discordSurfaceSkinTarget(root)) restoreSurfaceSkin(root);
         }
-    } catch { /* ignore a profile subtree that is being replaced */ }
+        const staleNativeSections = document.querySelectorAll<HTMLElement>('[data-dm-profile-native-section="true"]');
+        for (const root of Array.from(staleNativeSections).slice(0, 80)) {
+            if (!profileNativeSectionRoots.has(root)) restoreProfileNativeSection(root);
+        }
+    } catch {
+        /* ignore a profile subtree that is being replaced */
+    }
 }
 
 function applyWidgetSkin(root: HTMLElement, preset: WidgetStylePreset, appId: string): void {
@@ -6222,9 +7357,10 @@ function applyWidgetSkin(root: HTMLElement, preset: WidgetStylePreset, appId: st
     const wasPlayingCard = root.dataset.dmWidgetPlayingCard === "true";
     if (!alreadyTracked) {
         const attrs: Record<string, string | null> = {};
-        const vars: Record<string, { value: string; priority: string; }> = {};
+        const vars: Record<string, { value: string; priority: string }> = {};
         for (const attr of WIDGET_SKIN_ATTRS) attrs[attr] = root.getAttribute(attr);
-        for (const name of WIDGET_SKIN_VARS) vars[name] = { value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name) };
+        for (const name of WIDGET_SKIN_VARS)
+            vars[name] = { value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name) };
         widgetSkinRoots.set(root, { attrs, vars });
     }
     // Avoid rewriting the same attributes/styles on every reconciliation.
@@ -6240,31 +7376,42 @@ function applyWidgetSkin(root: HTMLElement, preset: WidgetStylePreset, appId: st
     if (root.dataset.dmWidgetMotionPaused !== motionPaused) root.dataset.dmWidgetMotionPaused = motionPaused;
     if (root.dataset.dmWidgetAppId !== appId) root.dataset.dmWidgetAppId = appId;
     if (root.dataset.dmWidgetTopLayout !== preset.topLayout) root.dataset.dmWidgetTopLayout = preset.topLayout;
-    if (root.dataset.dmWidgetBottomLayout !== preset.bottomLayout) root.dataset.dmWidgetBottomLayout = preset.bottomLayout;
-    const isPlayingActivity = appId === DISCORDMAXXER_PLAYING_APP_ID
-        || /(?:^|\s)playing(?:\s|app|$)/i.test(String(root.textContent ?? "").slice(0, 300))
-        || Boolean(root.closest?.('[class*="activity"], [class*="Activity"], [role="article"], article'))
-        || /(?:^|[\s_-])(?:activity|interactive)/i.test(root.className || "");
+    if (root.dataset.dmWidgetBottomLayout !== preset.bottomLayout)
+        root.dataset.dmWidgetBottomLayout = preset.bottomLayout;
+    const isPlayingActivity =
+        appId === DISCORDMAXXER_PLAYING_APP_ID ||
+        /(?:^|\s)playing(?:\s|app|$)/i.test(String(root.textContent ?? "").slice(0, 300)) ||
+        Boolean(root.closest?.('[class*="activity"], [class*="Activity"], [role="article"], article')) ||
+        /(?:^|[\s_-])(?:activity|interactive)/i.test(root.className || "");
     if (isPlayingActivity) {
         if (root.dataset.dmWidgetPlayingCard !== "true") root.dataset.dmWidgetPlayingCard = "true";
         // The Rich Presence card is routinely replaced by Discord while its
         // timer changes. A negative delay based on the renderer's monotonic
         // clock makes every replacement enter the same continuous timeline.
         if (!alreadyTracked || !wasPlayingCard || !root.style.getPropertyValue("--dmw-skin-animation-delay")) {
-            const now = typeof performance !== "undefined" && Number.isFinite(performance.now()) ? Math.max(0, performance.now()) : 0;
-            if (widgetSkinPlayingCardTimelineStartedAt < 0 || now < widgetSkinPlayingCardTimelineStartedAt) widgetSkinPlayingCardTimelineStartedAt = now;
+            const now =
+                typeof performance !== "undefined" && Number.isFinite(performance.now())
+                    ? Math.max(0, performance.now())
+                    : 0;
+            if (widgetSkinPlayingCardTimelineStartedAt < 0 || now < widgetSkinPlayingCardTimelineStartedAt)
+                widgetSkinPlayingCardTimelineStartedAt = now;
             const elapsed = Math.max(0, now - widgetSkinPlayingCardTimelineStartedAt);
             const delay = `-${elapsed.toFixed(3)}ms`;
-            if (root.style.getPropertyValue("--dmw-skin-animation-delay") !== delay) root.style.setProperty("--dmw-skin-animation-delay", delay);
+            if (root.style.getPropertyValue("--dmw-skin-animation-delay") !== delay)
+                root.style.setProperty("--dmw-skin-animation-delay", delay);
         }
         syncWidgetSkinPlayingCardHosts(root);
     } else {
         if (root.hasAttribute("data-dm-widget-playing-card")) root.removeAttribute("data-dm-widget-playing-card");
-        if (root.style.getPropertyValue("--dmw-skin-animation-delay")) root.style.removeProperty("--dmw-skin-animation-delay");
+        if (root.style.getPropertyValue("--dmw-skin-animation-delay"))
+            root.style.removeProperty("--dmw-skin-animation-delay");
     }
-    if (root.style.getPropertyValue("--dmw-skin-accent") !== preset.accent) root.style.setProperty("--dmw-skin-accent", preset.accent);
-    if (root.style.getPropertyValue("--dmw-skin-secondary") !== preset.secondary) root.style.setProperty("--dmw-skin-secondary", preset.secondary);
-    if (root.style.getPropertyValue("--dmw-skin-surface") !== preset.surface) root.style.setProperty("--dmw-skin-surface", preset.surface);
+    if (root.style.getPropertyValue("--dmw-skin-accent") !== preset.accent)
+        root.style.setProperty("--dmw-skin-accent", preset.accent);
+    if (root.style.getPropertyValue("--dmw-skin-secondary") !== preset.secondary)
+        root.style.setProperty("--dmw-skin-secondary", preset.secondary);
+    if (root.style.getPropertyValue("--dmw-skin-surface") !== preset.surface)
+        root.style.setProperty("--dmw-skin-surface", preset.surface);
     widgetSkinLastSeenAt.set(root, Date.now());
 }
 
@@ -6276,10 +7423,17 @@ function isDiscordmaxxerPlayingCard(element: HTMLElement): boolean {
     const className = typeof element.className === "string" ? element.className : "";
     const role = element.getAttribute("role") ?? "";
     const semanticCard = element.tagName.toUpperCase() === "ARTICLE" || role === "article" || role === "listitem";
-    if (!semanticCard && !/(?:^|[\s_-])(?:card|activity|interactive)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)) return false;
+    if (
+        !semanticCard &&
+        !/(?:^|[\s_-])(?:card|activity|interactive)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className)
+    )
+        return false;
     const rect = element.getBoundingClientRect();
     if (rect.width < 120 || rect.height < 36 || rect.width > 600 || rect.height > 360) return false;
-    const text = String(element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 900);
+    const text = String(element.textContent ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 900);
     // Ignore past activity (e.g. "1d ago", "yesterday", streaks)
     if (/\b\d+\s*[dmwyh]\s+ago\b/i.test(text)) return false;
     if (/\b(yesterday|days?\s+ago|hours?\s+ago|mins?\s+ago|minutes?\s+ago|streak)\b/i.test(text)) return false;
@@ -6319,18 +7473,26 @@ function syncWidgetSkinPlayingCardHosts(root: HTMLElement | null): void {
     // so mark only nearby visual ancestors and stop before the profile shell.
     let current = root.parentElement;
     for (let depth = 0; current && depth < 5; depth++, current = current.parentElement) {
-        if (current === document.body || current === document.documentElement || discordSurfaceSkinTarget(current)) break;
+        if (current === document.body || current === document.documentElement || discordSurfaceSkinTarget(current))
+            break;
         const className = typeof current.className === "string" ? current.className : "";
         const role = current.getAttribute("role") ?? "";
         const semanticHost = current.tagName.toUpperCase() === "ARTICLE" || role === "article" || role === "listitem";
-        const visualHost = /card|activity|application|innercontainer|container|wrapper|body|overlay|interactive/i.test(className);
+        const visualHost = /card|activity|application|innercontainer|container|wrapper|body|overlay|interactive/i.test(
+            className
+        );
         if (!semanticHost && !visualHost) continue;
         let rect: DOMRect;
-        try { rect = current.getBoundingClientRect(); } catch { continue; }
-        const nearRoot = rect.width >= Math.max(1, rootRect.width - 12)
-            && rect.height >= Math.max(1, rootRect.height - 12)
-            && rect.width <= rootRect.width * 1.65 + 28
-            && rect.height <= rootRect.height * 1.8 + 28;
+        try {
+            rect = current.getBoundingClientRect();
+        } catch {
+            continue;
+        }
+        const nearRoot =
+            rect.width >= Math.max(1, rootRect.width - 12) &&
+            rect.height >= Math.max(1, rootRect.height - 12) &&
+            rect.width <= rootRect.width * 1.65 + 28 &&
+            rect.height <= rootRect.height * 1.8 + 28;
         if (!nearRoot) continue;
         current.setAttribute("data-dm-widget-playing-card-host", "true");
         widgetSkinPlayingCardHosts.add(current);
@@ -6342,7 +7504,8 @@ function visibleDiscordmaxxerPlayingCard(element: HTMLElement): boolean {
     if (!element.isConnected || !isDiscordmaxxerPlayingCard(element)) return false;
     try {
         const rect = element.getBoundingClientRect();
-        if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight) return false;
+        if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= window.innerWidth || rect.top >= window.innerHeight)
+            return false;
         // Discord mounts profile popouts inside an off-screen absolute click
         // trap, then places the visible profile surface below a fixed layer.
         // That fixed layer establishes the viewport paint boundary; checking
@@ -6365,16 +7528,34 @@ function visibleDiscordmaxxerPlayingCard(element: HTMLElement): boolean {
             // Keep display:none and non-card profile shells as hard filters so
             // stale hidden popouts are not selected as the active card.
             const className = typeof current.className === "string" ? current.className : "";
-            const cardPaintNode = current === element
-                || current.tagName.toUpperCase() === "ARTICLE"
-                || /(?:^|[\s_-])(?:card|activity|application|innercontainer)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(className);
+            const cardPaintNode =
+                current === element ||
+                current.tagName.toUpperCase() === "ARTICLE" ||
+                /(?:^|[\s_-])(?:card|activity|application|innercontainer)(?:(?:__|_)[A-Za-z0-9]+|[A-Z][A-Za-z0-9]*|$)/i.test(
+                    className
+                );
             if (computed.display === "none") return false;
-            if ((computed.visibility === "hidden" || computed.visibility === "collapse" || Number(computed.opacity) <= 0) && !cardPaintNode) return false;
-            if (current !== element && (!fixedLayer || current === fixedLayer)
-                && (/^(?:hidden|clip|scroll|auto)$/.test(computed.overflowX) || /^(?:hidden|clip|scroll|auto)$/.test(computed.overflowY))) {
+            if (
+                (computed.visibility === "hidden" ||
+                    computed.visibility === "collapse" ||
+                    Number(computed.opacity) <= 0) &&
+                !cardPaintNode
+            )
+                return false;
+            if (
+                current !== element &&
+                (!fixedLayer || current === fixedLayer) &&
+                (/^(?:hidden|clip|scroll|auto)$/.test(computed.overflowX) ||
+                    /^(?:hidden|clip|scroll|auto)$/.test(computed.overflowY))
+            ) {
                 const clip = current.getBoundingClientRect();
-                if ((/^(?:hidden|clip|scroll|auto)$/.test(computed.overflowX) && (rect.right <= clip.left || rect.left >= clip.right))
-                    || (/^(?:hidden|clip|scroll|auto)$/.test(computed.overflowY) && (rect.bottom <= clip.top || rect.top >= clip.bottom))) return false;
+                if (
+                    (/^(?:hidden|clip|scroll|auto)$/.test(computed.overflowX) &&
+                        (rect.right <= clip.left || rect.left >= clip.right)) ||
+                    (/^(?:hidden|clip|scroll|auto)$/.test(computed.overflowY) &&
+                        (rect.bottom <= clip.top || rect.top >= clip.bottom))
+                )
+                    return false;
             }
             if (fixedLayer && current === fixedLayer) break;
             if (current === document.body) break;
@@ -6390,9 +7571,12 @@ function selectPlayingCard(candidates: HTMLElement[]): HTMLElement | null {
     // the next timer value. Prefer the already-rendered visible root so the
     // skin is not moved between nested ARTICLE/DIV candidates on every pass.
     const candidateSet = new Set(candidates);
-    if (widgetSkinPlayingCardRoot
-        && visibleDiscordmaxxerPlayingCard(widgetSkinPlayingCardRoot)
-        && (!candidates.length || candidateSet.has(widgetSkinPlayingCardRoot))) return widgetSkinPlayingCardRoot;
+    if (
+        widgetSkinPlayingCardRoot &&
+        visibleDiscordmaxxerPlayingCard(widgetSkinPlayingCardRoot) &&
+        (!candidates.length || candidateSet.has(widgetSkinPlayingCardRoot))
+    )
+        return widgetSkinPlayingCardRoot;
     const visibleCandidates = candidates.filter(visibleDiscordmaxxerPlayingCard);
     visibleCandidates.sort((left, right) => {
         // Discord's Rich Presence markup normally contains a semantic
@@ -6409,13 +7593,17 @@ function selectPlayingCard(candidates: HTMLElement[]): HTMLElement | null {
         if (scoreDifference !== 0) return scoreDifference;
         const a = left.getBoundingClientRect();
         const b = right.getBoundingClientRect();
-        return (a.width * a.height) - (b.width * b.height);
+        return a.width * a.height - b.width * b.height;
     });
     widgetSkinPlayingCardRoot = visibleCandidates[0] ?? null;
     return widgetSkinPlayingCardRoot;
 }
 
-function playingCardPreset(active: Map<string, WidgetStylePreset>, seen: Set<HTMLElement>, scope: HTMLElement | null = null): WidgetStylePreset | null {
+function playingCardPreset(
+    active: Map<string, WidgetStylePreset>,
+    seen: Set<HTMLElement>,
+    scope: HTMLElement | null = null
+): WidgetStylePreset | null {
     const defaultLocalPreset = selectedWidgetPreset();
     if (!active.size && (!scope || widgetSurfaceBelongsToCurrentUser(scope))) {
         return defaultLocalPreset ?? null;
@@ -6425,9 +7613,7 @@ function playingCardPreset(active: Map<string, WidgetStylePreset>, seen: Set<HTM
     // inherit from a widget card in the same visible profile surface. The old
     // first-entry fallback made the viewer's own style bleed into another
     // account's profile when that sibling card had not mounted yet.
-    const scopedSeen = scope
-        ? new Set(Array.from(seen).filter(root => scope.contains(root)))
-        : seen;
+    const scopedSeen = scope ? new Set(Array.from(seen).filter(root => scope.contains(root))) : seen;
     // If a per-slot style was just rendered in this pass, match the Playing
     // card to the first visible widget rather than silently using a stale
     // global gallery value. This preserves the original “same skin” look even
@@ -6441,10 +7627,10 @@ function playingCardPreset(active: Map<string, WidgetStylePreset>, seen: Set<HTM
     // while the surrounding profile tree is settling. A different visible
     // widget rendered above wins first, so an intentional style change still
     // propagates to the Playing card in the same scan.
-    const currentPlayingStyle = widgetSkinPlayingCardRoot
-        && (!scope || scope.contains(widgetSkinPlayingCardRoot))
-        ? widgetSkinPlayingCardRoot.dataset.dmWidgetSkin ?? ""
-        : "";
+    const currentPlayingStyle =
+        widgetSkinPlayingCardRoot && (!scope || scope.contains(widgetSkinPlayingCardRoot))
+            ? (widgetSkinPlayingCardRoot.dataset.dmWidgetSkin ?? "")
+            : "";
     const currentPlayingPreset = currentPlayingStyle
         ? Array.from(active.values()).find(preset => preset.id === currentPlayingStyle)
         : undefined;
@@ -6467,13 +7653,18 @@ function playingCardPreset(active: Map<string, WidgetStylePreset>, seen: Set<HTM
     if (scope) {
         try {
             const localHints = knownWidgetHints();
-            for (const candidate of Array.from(scope.querySelectorAll<HTMLElement>(WIDGET_CARD_SELECTOR)).slice(0, 96)) {
+            for (const candidate of Array.from(scope.querySelectorAll<HTMLElement>(WIDGET_CARD_SELECTOR)).slice(
+                0,
+                96
+            )) {
                 if (isDiscordmaxxerPlayingCard(candidate)) continue;
                 const appId = visibleWidgetHydrationApplicationId(candidate, localHints);
                 const preset = appId ? active.get(appId) : undefined;
                 if (preset) return preset;
             }
-        } catch { /* Discord may recycle the profile tree during this scan. */ }
+        } catch {
+            /* Discord may recycle the profile tree during this scan. */
+        }
     }
     // The branded Playing card can mount before its sibling widget cards, or
     // the sibling can be outside the bounded scan set. For the signed-in
@@ -6491,14 +7682,30 @@ function playingCardPreset(active: Map<string, WidgetStylePreset>, seen: Set<HTM
 
 function hasVisibleWidgetSkin(appId: string, styleId: string): boolean {
     try {
-        for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-card-root="true"][data-dm-widget-skin]'))) {
-            if (!root.isConnected || root.dataset.dmWidgetAppId !== appId || root.dataset.dmWidgetSkin !== styleId) continue;
+        for (const root of Array.from(
+            document.querySelectorAll<HTMLElement>('[data-dm-widget-card-root="true"][data-dm-widget-skin]')
+        )) {
+            if (!root.isConnected || root.dataset.dmWidgetAppId !== appId || root.dataset.dmWidgetSkin !== styleId)
+                continue;
             const rect = root.getBoundingClientRect();
-            if (rect.width < 20 || rect.height < 12 || rect.bottom <= 0 || rect.right <= 0 || rect.top >= window.innerHeight || rect.left >= window.innerWidth) continue;
+            if (
+                rect.width < 20 ||
+                rect.height < 12 ||
+                rect.bottom <= 0 ||
+                rect.right <= 0 ||
+                rect.top >= window.innerHeight ||
+                rect.left >= window.innerWidth
+            )
+                continue;
             let visible = true;
             for (let ancestor: HTMLElement | null = root; ancestor; ancestor = ancestor.parentElement) {
                 const computed = window.getComputedStyle(ancestor);
-                if (computed.display === "none" || computed.visibility === "hidden" || computed.visibility === "collapse" || Number(computed.opacity) <= 0) {
+                if (
+                    computed.display === "none" ||
+                    computed.visibility === "hidden" ||
+                    computed.visibility === "collapse" ||
+                    Number(computed.opacity) <= 0
+                ) {
                     visible = false;
                     break;
                 }
@@ -6509,8 +7716,10 @@ function hasVisibleWidgetSkin(appId: string, styleId: string): boolean {
                 const clipY = /^(?:hidden|clip|scroll|auto)$/.test(computed.overflowY);
                 if (ancestor !== root && (clipX || clipY)) {
                     const clip = ancestor.getBoundingClientRect();
-                    if ((clipX && (rect.right <= clip.left || rect.left >= clip.right))
-                        || (clipY && (rect.bottom <= clip.top || rect.top >= clip.bottom))) {
+                    if (
+                        (clipX && (rect.right <= clip.left || rect.left >= clip.right)) ||
+                        (clipY && (rect.bottom <= clip.top || rect.top >= clip.bottom))
+                    ) {
                         visible = false;
                         break;
                     }
@@ -6520,7 +7729,9 @@ function hasVisibleWidgetSkin(appId: string, styleId: string): boolean {
             if (!visible) continue;
             return true;
         }
-    } catch { /* the Board may be tearing down as Discord changes profiles */ }
+    } catch {
+        /* the Board may be tearing down as Discord changes profiles */
+    }
     return false;
 }
 
@@ -6545,52 +7756,82 @@ function scanWidgetSkinCards(budgetMs = 120): number {
     // Board scan enough time to finish and apply a real skin.
     const withinBudget = () => Date.now() - startedAt < budgetMs;
     const query = (selector: string, limit: number): HTMLElement[] => {
-        if (!withinBudget()) { complete = false; return []; }
-        try { return Array.from(document.querySelectorAll<HTMLElement>(selector)).slice(0, limit); }
-        catch { return []; }
+        if (!withinBudget()) {
+            complete = false;
+            return [];
+        }
+        try {
+            return Array.from(document.querySelectorAll<HTMLElement>(selector)).slice(0, limit);
+        } catch {
+            return [];
+        }
     };
     const queryWithinSurfaces = (selector: string, limit: number): HTMLElement[] => {
-        if (!withinBudget()) { complete = false; return []; }
+        if (!withinBudget()) {
+            complete = false;
+            return [];
+        }
         const rawSurfaces = query(WIDGET_PROFILE_SURFACE_SELECTOR, 48);
         // Prefer the outermost visible profile boundary. Discord often nests
         // hashed profile wrappers; scanning every nested wrapper consumes the
         // candidate budget before the actual foreign widget card is reached.
-        const surfaces = rawSurfaces.filter(surface => !rawSurfaces.some(other => other !== surface && other.contains(surface)));
+        const surfaces = rawSurfaces.filter(
+            surface => !rawSurfaces.some(other => other !== surface && other.contains(surface))
+        );
         const out: HTMLElement[] = [];
         const outSeen = new Set<HTMLElement>();
         for (const surface of surfaces) {
-            if (out.length >= limit || !withinBudget()) { complete = false; break; }
+            if (out.length >= limit || !withinBudget()) {
+                complete = false;
+                break;
+            }
             try {
                 if (surface.matches(selector) && !outSeen.has(surface)) {
                     outSeen.add(surface);
                     out.push(surface);
                 }
-                for (const candidate of Array.from(surface.querySelectorAll<HTMLElement>(selector)).slice(0, limit - out.length)) {
+                for (const candidate of Array.from(surface.querySelectorAll<HTMLElement>(selector)).slice(
+                    0,
+                    limit - out.length
+                )) {
                     if (outSeen.has(candidate)) continue;
                     outSeen.add(candidate);
                     out.push(candidate);
                     if (out.length >= limit) break;
                 }
-            } catch { /* ignore a tearing/partially-mounted profile surface */ }
+            } catch {
+                /* ignore a tearing/partially-mounted profile surface */
+            }
         }
         return out.slice(0, limit);
     };
     const queryPlayingCardProfileSurfaces = (limit: number): HTMLElement[] => {
-        if (!withinBudget()) { complete = false; return []; }
+        if (!withinBudget()) {
+            complete = false;
+            return [];
+        }
         const out: HTMLElement[] = [];
         const seenCandidates = new Set<HTMLElement>();
         const surfaces = new Set<HTMLElement>(query(PLAYING_CARD_PROFILE_SURFACE_SELECTOR, 32));
         for (const surface of surfaces) {
-            if (out.length >= limit || !withinBudget()) { complete = false; break; }
+            if (out.length >= limit || !withinBudget()) {
+                complete = false;
+                break;
+            }
             try {
-                const candidates = Array.from(surface.querySelectorAll<HTMLElement>(PLAYING_CARD_SELECTOR)).slice(0, 48);
+                const candidates = Array.from(surface.querySelectorAll<HTMLElement>(PLAYING_CARD_SELECTOR)).slice(
+                    0,
+                    48
+                );
                 for (const candidate of candidates) {
                     if (seenCandidates.has(candidate)) continue;
                     seenCandidates.add(candidate);
                     out.push(candidate);
                     if (out.length >= limit) break;
                 }
-            } catch { /* ignore a tearing/partially-mounted profile surface */ }
+            } catch {
+                /* ignore a tearing/partially-mounted profile surface */
+            }
         }
         return out.slice(0, limit);
     };
@@ -6626,7 +7867,9 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             // labels. Final ownership is resolved per surface below; this map
             // is only for finding candidate cards without styling them yet.
             const discoveryHints = visibleProfileWidgetHints(localHints);
-            const discoveryLabels = Array.from(discoveryHints.values()).flat().filter(label => label.length >= 3);
+            const discoveryLabels = Array.from(discoveryHints.values())
+                .flat()
+                .filter(label => label.length >= 3);
             // Put explicit application-id hosts first, then prioritize card
             // nodes whose visible text names one of the user's attached apps.
             // This reaches the full Board before unrelated Discord cards while
@@ -6644,15 +7887,21 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             // Board query. The latter can legitimately consume the scan
             // budget while enumerating ordinary profile cards, which used to
             // leave the account-popout Rich Presence card skinless.
-            const shouldProbeDirectPlayingCard = !widgetSkinPlayingCardRoot
-                || !widgetSkinPlayingCardRoot.isConnected
-                || !visibleDiscordmaxxerPlayingCard(widgetSkinPlayingCardRoot);
+            const shouldProbeDirectPlayingCard =
+                !widgetSkinPlayingCardRoot ||
+                !widgetSkinPlayingCardRoot.isConnected ||
+                !visibleDiscordmaxxerPlayingCard(widgetSkinPlayingCardRoot);
             let directPlayingCandidates: HTMLElement[] = [];
             const directProbeRequested = widgetSkinPlayingCardProbeRequested;
-            if (shouldProbeDirectPlayingCard && (directProbeRequested || Date.now() - lastPlayingCardDirectProbeAt >= PLAYING_CARD_DIRECT_PROBE_INTERVAL_MS)) {
+            if (
+                shouldProbeDirectPlayingCard &&
+                (directProbeRequested ||
+                    Date.now() - lastPlayingCardDirectProbeAt >= PLAYING_CARD_DIRECT_PROBE_INTERVAL_MS)
+            ) {
                 lastPlayingCardDirectProbeAt = Date.now();
-                directPlayingCandidates = queryPlayingCardProfileSurfaces(180)
-                    .filter(candidate => isDiscordmaxxerPlayingCard(candidate));
+                directPlayingCandidates = queryPlayingCardProfileSurfaces(180).filter(candidate =>
+                    isDiscordmaxxerPlayingCard(candidate)
+                );
                 if (directPlayingCandidates.length) {
                     widgetSkinPlayingCardProbeRequested = false;
                 }
@@ -6669,12 +7918,16 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             if (!directPlayingCandidates.length && surfaceCards.length === 0) {
                 // Keep a bounded fallback for layouts that do not expose a
                 // profile container at all.
-                directPlayingCandidates = query(PLAYING_CARD_SELECTOR, 240)
-                    .filter(candidate => isDiscordmaxxerPlayingCard(candidate));
+                directPlayingCandidates = query(PLAYING_CARD_SELECTOR, 240).filter(candidate =>
+                    isDiscordmaxxerPlayingCard(candidate)
+                );
             }
             const hintedSurfaceCards = surfaceCards.filter(candidate => {
-                try { return widgetTextMatchesHints(String(candidate.textContent ?? ""), discoveryLabels); }
-                catch { return false; }
+                try {
+                    return widgetTextMatchesHints(String(candidate.textContent ?? ""), discoveryLabels);
+                } catch {
+                    return false;
+                }
             });
             addCandidates(hintedSurfaceCards);
             addCandidates(surfaceCards);
@@ -6684,11 +7937,9 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             // needed while the surface selector is still settling.
             if (surfaceCards.length === 0) addCandidates(query(WIDGET_CARD_SELECTOR, 240));
             const hydrationRequests = new Map<string, VisibleWidgetStyleHydrationRequest>();
-            for (const candidate of Array.from(new Set([
-                ...orderedCandidates,
-                ...surfaceCards,
-                ...directPlayingCandidates
-            ]))) {
+            for (const candidate of Array.from(
+                new Set([...orderedCandidates, ...surfaceCards, ...directPlayingCandidates])
+            )) {
                 const surface = widgetSurfaceForCard(candidate);
                 if (!widgetSurfaceLooksProfileOwned(surface)) continue;
                 const ownerId = widgetProfileOwnerId(surface);
@@ -6706,7 +7957,10 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             const inspect = (candidates: Iterable<HTMLElement>, limit: number) => {
                 let inspected = 0;
                 for (const candidate of candidates) {
-                    if (inspected++ >= limit || !withinBudget()) { complete = false; break; }
+                    if (inspected++ >= limit || !withinBudget()) {
+                        complete = false;
+                        break;
+                    }
                     // The Rich Presence card has its own resolver below. Do
                     // not let a React application-id/text hint claim a
                     // nested Playing-card host first, because that bypasses
@@ -6732,7 +7986,8 @@ function scanWidgetSkinCards(budgetMs = 120): number {
                     if (rect.width < 20 || rect.height < 12) continue;
                     if (discordSurfaceSkinTarget(root)) {
                         surfaceSeen.add(root);
-                        if (surfacePreset) applySurfaceSkin(root, surfacePreset); else restoreSurfaceSkin(root);
+                        if (surfacePreset) applySurfaceSkin(root, surfacePreset);
+                        else restoreSurfaceSkin(root);
                         restoreWidgetSkin(root);
                         applied++;
                         continue;
@@ -6747,11 +8002,9 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             // The compact profile also contains Discordmaxxer's Rich Presence
             // “Playing” card. It has no attached Social SDK app id, so handle
             // that one branded card explicitly after the guarded app scan.
-            const playingCandidates = Array.from(new Set([
-                ...surfaceCards,
-                ...orderedCandidates,
-                ...directPlayingCandidates
-            ])).filter(candidate => isDiscordmaxxerPlayingCard(candidate));
+            const playingCandidates = Array.from(
+                new Set([...surfaceCards, ...orderedCandidates, ...directPlayingCandidates])
+            ).filter(candidate => isDiscordmaxxerPlayingCard(candidate));
             const playingCard = selectPlayingCard(playingCandidates);
             const playingScope = playingCard ? widgetSurfaceForCard(playingCard) : null;
             const playingActive = widgetStylesForSurface(localActive, playingScope);
@@ -6774,11 +8027,13 @@ function scanWidgetSkinCards(budgetMs = 120): number {
                 // Keep the final text fallback to semantic card nodes. The
                 // former div-wide query was the main source of renderer stalls
                 // when the editor or a profile modal mounted.
-                const textCandidates = queryWithinSurfaces(WIDGET_CARD_FALLBACK_SELECTOR, 160)
-                    .filter(candidate => {
-                        const text = String(candidate.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 900);
-                        return text.length >= 3 && widgetTextMatchesHints(text, discoveryLabels);
-                    });
+                const textCandidates = queryWithinSurfaces(WIDGET_CARD_FALLBACK_SELECTOR, 160).filter(candidate => {
+                    const text = String(candidate.textContent ?? "")
+                        .replace(/\s+/g, " ")
+                        .trim()
+                        .slice(0, 900);
+                    return text.length >= 3 && widgetTextMatchesHints(text, discoveryLabels);
+                });
                 inspect(textCandidates, textCandidates.length);
             }
         }
@@ -6802,9 +8057,10 @@ function scanWidgetSkinCards(budgetMs = 120): number {
             else if (!seen.has(root)) {
                 const appId = root.dataset.dmWidgetAppId ?? "";
                 const surface = widgetSurfaceForCard(root);
-                const cacheKey = appId.length > 0 && widgetSurfaceLooksProfileOwned(surface)
-                    ? visibleWidgetCacheKey(appId, visibleWidgetOwnerKey(surface))
-                    : "";
+                const cacheKey =
+                    appId.length > 0 && widgetSurfaceLooksProfileOwned(surface)
+                        ? visibleWidgetCacheKey(appId, visibleWidgetOwnerKey(surface))
+                        : "";
                 const waiting = cacheKey.length > 0 && visibleWidgetStyleRequests.has(cacheKey);
                 const missed = cacheKey.length > 0 && visibleWidgetStyleMisses.has(cacheKey);
                 const lastSeenAt = widgetSkinLastSeenAt.get(root) ?? 0;
@@ -6818,10 +8074,14 @@ function scanWidgetSkinCards(budgetMs = 120): number {
         // Also clean markers left by an earlier renderer or a hot-reloaded
         // pass that never entered widgetSkinRoots. This is intentionally
         // limited to the private marker and runs only after a complete scan.
-        for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-card-root="true"]')).slice(0, 180)) {
+        for (const root of Array.from(
+            document.querySelectorAll<HTMLElement>('[data-dm-widget-card-root="true"]')
+        ).slice(0, 180)) {
             if (discordSurfaceSkinBlocked(root)) clearWidgetSkinRoot(root);
         }
-        for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-surface-root="true"]')).slice(0, 120)) {
+        for (const root of Array.from(
+            document.querySelectorAll<HTMLElement>('[data-dm-widget-surface-root="true"]')
+        ).slice(0, 120)) {
             if (!discordSurfaceSkinTarget(root)) restoreSurfaceSkin(root);
         }
         for (const root of Array.from(surfaceSkinRoots.keys())) {
@@ -6870,7 +8130,11 @@ function scheduleWidgetSkinScan(immediate = false): void {
             widgetSkinIdle = null;
             if (!document.hidden && !widgetSkinEditorOpen() && !widgetSkinRendererSuspended) {
                 widgetSkinLastScanAt = Date.now();
-                try { scanWidgetSkinCards(scanBudgetMs); } catch (error) { console.warn("[DMWidget] widget skin scan failed:", error); }
+                try {
+                    scanWidgetSkinCards(scanBudgetMs);
+                } catch (error) {
+                    console.warn("[DMWidget] widget skin scan failed:", error);
+                }
             }
         };
         // Explicit profile/DM transitions have already yielded through a
@@ -6909,10 +8173,16 @@ function playingCardMutationRelevant(records: MutationRecord[]): boolean {
                 // nested root. Detect that branded subtree immediately so the
                 // next frame selects the new card instead of waiting for the
                 // one-second reconciliation probe.
-                const text = String(node.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 1400);
-                if (/(?:^|\s)playing(?:\s|app|$)/i.test(text)
-                    && /discordmaxxer|discmaxxer/i.test(text)
-                    && /maxxtopia\.com/i.test(text)) return true;
+                const text = String(node.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim()
+                    .slice(0, 1400);
+                if (
+                    /(?:^|\s)playing(?:\s|app|$)/i.test(text) &&
+                    /discordmaxxer|discmaxxer/i.test(text) &&
+                    /maxxtopia\.com/i.test(text)
+                )
+                    return true;
             }
         }
     }
@@ -6982,7 +8252,9 @@ function widgetSkinMutationRelevant(records: MutationRecord[]): boolean {
             if (!(node instanceof Element)) continue;
             try {
                 if (node.matches(WIDGET_SURFACE_SELECTOR)) return true;
-            } catch { /* ignore a tearing/partially-mounted Discord subtree */ }
+            } catch {
+                /* ignore a tearing/partially-mounted Discord subtree */
+            }
         }
     }
     return false;
@@ -6995,29 +8267,50 @@ function visibleProfileWidgetCardNeedsScan(): boolean {
         // exists for Discord's reused profile portal, where the avatar/header
         // is already mounted and the Board cards arrive through a class or
         // visibility update that does not produce a useful body-level mount.
-        const roots = Array.from(document.querySelectorAll<HTMLElement>([
-            "[role='dialog']",
-            "[class*='profileContent' i]",
-            "[class*='user-profile-sidebar' i]",
-            "[class*='userProfile' i]",
-            "[class*='profilePopout' i]",
-            "[class*='accountPopout' i]"
-        ].join(","))).slice(0, 16);
+        const roots = Array.from(
+            document.querySelectorAll<HTMLElement>(
+                [
+                    "[role='dialog']",
+                    "[class*='profileContent' i]",
+                    "[class*='user-profile-sidebar' i]",
+                    "[class*='userProfile' i]",
+                    "[class*='profilePopout' i]",
+                    "[class*='accountPopout' i]"
+                ].join(",")
+            )
+        ).slice(0, 16);
         for (const root of roots) {
             if (!visibleWidgetSkinProfileSurface(root)) continue;
+            const nativePreset = selectedSurfacePreset(widgetStylesForSurface(knownWidgetStyles(), root));
+            if (nativePreset) {
+                for (const kind of PROFILE_NATIVE_SECTION_KINDS) {
+                    const nativeSection = findProfileNativeSectionRoot(root, kind);
+                    if (
+                        nativeSection &&
+                        (nativeSection.dataset.dmProfileNativeSkin !== nativePreset.id ||
+                            nativeSection.dataset.dmProfileNativeKind !== kind)
+                    )
+                        return true;
+                }
+            }
             const cards = Array.from(root.querySelectorAll<HTMLElement>(WIDGET_CARD_SELECTOR)).slice(0, 96);
             for (const candidate of cards) {
                 if (candidate.closest<HTMLElement>('[data-dm-widget-card-root="true"]')) continue;
                 const rect = candidate.getBoundingClientRect();
                 if (rect.width < 120 || rect.height < 40 || rect.bottom <= 0 || rect.right <= 0) continue;
-                if (!visibleWidgetApplicationId(candidate)
-                    && !isDiscordmaxxerPlayingCard(candidate)
-                    && !widgetCardLike(candidate)) continue;
+                if (
+                    !visibleWidgetApplicationId(candidate) &&
+                    !isDiscordmaxxerPlayingCard(candidate) &&
+                    !widgetCardLike(candidate)
+                )
+                    continue;
                 const surface = widgetSurfaceForCard(candidate);
                 if (widgetSurfaceLooksProfileOwned(surface)) return true;
             }
         }
-    } catch { /* ignore a profile tree being replaced during navigation */ }
+    } catch {
+        /* ignore a profile tree being replaced during navigation */
+    }
     return false;
 }
 
@@ -7031,7 +8324,9 @@ function widgetSkinSurfaceNeedsScan(): boolean {
         for (const root of Array.from(surfaceSkinRoots.keys())) {
             if (!root.isConnected || !discordSurfaceSkinTarget(root)) return true;
         }
-        for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-surface-root="true"]')).slice(0, 80)) {
+        for (const root of Array.from(
+            document.querySelectorAll<HTMLElement>('[data-dm-widget-surface-root="true"]')
+        ).slice(0, 80)) {
             if (!discordSurfaceSkinTarget(root)) return true;
         }
         const active = knownWidgetStyles();
@@ -7039,19 +8334,31 @@ function widgetSkinSurfaceNeedsScan(): boolean {
         const profileNeedsScan = visibleProfileWidgetCardNeedsScan();
         const surfacePreset = selectedSurfacePreset(active);
         if (surfacePreset) {
-            const surfaces = Array.from(document.querySelectorAll<HTMLElement>(WIDGET_SURFACE_SKIN_SELECTOR)).slice(0, 140);
+            const surfaces = Array.from(document.querySelectorAll<HTMLElement>(WIDGET_SURFACE_SKIN_SELECTOR)).slice(
+                0,
+                140
+            );
             for (const candidate of surfaces) {
                 if (!discordSurfaceSkinTarget(candidate) || !visibleSurfaceSkinTarget(candidate)) continue;
                 if (hasHigherOrEqualSurfaceSkinAncestor(candidate)) continue;
-                if (candidate.dataset.dmWidgetSurfaceSkin !== surfacePreset.id
-                    || candidate.dataset.dmWidgetSurfaceMotionPaused !== (isWidgetPreviewMotionPaused() ? "true" : "false")
-                    || (isOpenDiscordConversationHeader(candidate)
-                        && !candidate.querySelector('img[src*="avatars"], [class*="avatar"], [class*="iconWrapper"], svg[class*="mask"]')
-                        && !!findHeaderAvatarSibling(candidate) !== (candidate.dataset.dmWidgetHeaderWithAvatar === "true"))) return true;
+                if (
+                    candidate.dataset.dmWidgetSurfaceSkin !== surfacePreset.id ||
+                    candidate.dataset.dmWidgetSurfaceMotionPaused !==
+                        (isWidgetPreviewMotionPaused() ? "true" : "false") ||
+                    (isOpenDiscordConversationHeader(candidate) &&
+                        !candidate.querySelector(
+                            'img[src*="avatars"], [class*="avatar"], [class*="iconWrapper"], svg[class*="mask"]'
+                        ) &&
+                        !!findHeaderAvatarSibling(candidate) !==
+                            (candidate.dataset.dmWidgetHeaderWithAvatar === "true"))
+                )
+                    return true;
             }
         }
         if (!active.size && !remoteActive.size) return profileNeedsScan;
-        const hintLabels = Array.from(visibleProfileWidgetHints(knownWidgetHints()).values()).flat().filter(label => label.length >= 3);
+        const hintLabels = Array.from(visibleProfileWidgetHints(knownWidgetHints()).values())
+            .flat()
+            .filter(label => label.length >= 3);
         // Keep the periodic probe cheap while the user is in ordinary Discord
         // views. The card scan is only useful when at least one bounded widget
         // surface is actually visible; reusing this filtered list also avoids
@@ -7059,10 +8366,9 @@ function widgetSkinSurfaceNeedsScan(): boolean {
         const surfaces = Array.from(document.querySelectorAll<HTMLElement>(WIDGET_SURFACE_SELECTOR)).slice(0, 24);
         const visibleSurfaces = surfaces.filter(surface => {
             const surfaceRect = surface.getBoundingClientRect();
-            return surfaceRect.width >= 80
-                && surfaceRect.height >= 80
-                && surfaceRect.bottom > 0
-                && surfaceRect.right > 0;
+            return (
+                surfaceRect.width >= 80 && surfaceRect.height >= 80 && surfaceRect.bottom > 0 && surfaceRect.right > 0
+            );
         });
         if (!visibleSurfaces.length) return profileNeedsScan;
         for (const surface of visibleSurfaces) {
@@ -7072,8 +8378,12 @@ function widgetSkinSurfaceNeedsScan(): boolean {
                 // child wrapper retrigger the low-frequency scan every cycle;
                 // that feedback loop was repeatedly reconciling the Playing
                 // card and made its animation appear to flash.
-                if (candidate.closest<HTMLElement>('[data-dm-widget-card-root="true"]')
-                    || !widgetCardLike(candidate) || widgetCardContainerLike(candidate)) continue;
+                if (
+                    candidate.closest<HTMLElement>('[data-dm-widget-card-root="true"]') ||
+                    !widgetCardLike(candidate) ||
+                    widgetCardContainerLike(candidate)
+                )
+                    continue;
                 const rect = candidate.getBoundingClientRect();
                 if (rect.width < 120 || rect.height < 40 || rect.bottom <= 0 || rect.right <= 0) continue;
                 // A foreign profile can render the card before its text labels
@@ -7085,16 +8395,24 @@ function widgetSkinSurfaceNeedsScan(): boolean {
                 const visibleAppId = visibleWidgetApplicationId(candidate);
                 if (visibleAppId) {
                     const profileSurface = widgetSurfaceForCard(candidate);
-                    if (widgetSurfaceLooksProfileOwned(profileSurface)
-                        && (remoteActive.has(visibleAppId) || active.has(visibleAppId))) return true;
+                    if (
+                        widgetSurfaceLooksProfileOwned(profileSurface) &&
+                        (remoteActive.has(visibleAppId) || active.has(visibleAppId))
+                    )
+                        return true;
                 }
                 if (isDiscordmaxxerPlayingCard(candidate)) return true;
-                const text = String(candidate.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
+                const text = String(candidate.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim()
+                    .slice(0, 1200);
                 if (widgetTextMatchesHints(text, hintLabels)) return true;
             }
         }
         if (profileNeedsScan) return true;
-    } catch { /* ignore a profile subtree that is being replaced */ }
+    } catch {
+        /* ignore a profile subtree that is being replaced */
+    }
     return false;
 }
 
@@ -7102,6 +8420,7 @@ function updateWidgetSkinMotionPauseState(): void {
     const paused = isWidgetPreviewMotionPaused() ? "true" : "false";
     for (const root of Array.from(widgetSkinRoots.keys())) root.dataset.dmWidgetMotionPaused = paused;
     for (const root of Array.from(surfaceSkinRoots.keys())) root.dataset.dmWidgetSurfaceMotionPaused = paused;
+    for (const root of Array.from(profileNativeSectionRoots.keys())) root.dataset.dmProfileNativeMotionPaused = paused;
 }
 
 function detachWidgetSkinBackgroundWork(): void {
@@ -7118,9 +8437,15 @@ function detachWidgetSkinBackgroundWork(): void {
     disconnectWidgetSkinProfileMountObserver();
     disconnectWidgetSkinPlayingCardObserver();
     clearWidgetSkinProfileScanTimers();
-    if (widgetSkinTimer !== null) { clearTimeout(widgetSkinTimer); widgetSkinTimer = null; }
+    if (widgetSkinTimer !== null) {
+        clearTimeout(widgetSkinTimer);
+        widgetSkinTimer = null;
+    }
     cancelWidgetSkinIdle();
-    if (widgetSkinRescanTimer !== null) { clearInterval(widgetSkinRescanTimer); widgetSkinRescanTimer = null; }
+    if (widgetSkinRescanTimer !== null) {
+        clearInterval(widgetSkinRescanTimer);
+        widgetSkinRescanTimer = null;
+    }
 }
 
 function startWidgetSkinRenderer(): void {
@@ -7133,9 +8458,10 @@ function startWidgetSkinRenderer(): void {
     // Keep the visual skin rules scoped to roots selected by the card
     // resolver. This is a second guard against a future Discord DOM change
     // ever causing a profile/banner wrapper to receive the skin marker.
-    widgetSkinStyleElement.textContent = WIDGET_CLIENT_SKIN_CSS
-        .replace(/\[data-dm-widget-skin/g, '[data-dm-widget-card-root="true"][data-dm-widget-skin')
-        .replace(/\[data-dm-widget-motion-paused/g, '[data-dm-widget-card-root="true"][data-dm-widget-motion-paused');
+    widgetSkinStyleElement.textContent = WIDGET_CLIENT_SKIN_CSS.replace(
+        /\[data-dm-widget-skin/g,
+        '[data-dm-widget-card-root="true"][data-dm-widget-skin'
+    ).replace(/\[data-dm-widget-motion-paused/g, '[data-dm-widget-card-root="true"][data-dm-widget-motion-paused');
     (document.head || document.documentElement).appendChild(widgetSkinStyleElement);
     const onProfileTrigger = (event: Event) => {
         try {
@@ -7160,7 +8486,14 @@ function startWidgetSkinRenderer(): void {
     };
     const detach = () => detachWidgetSkinBackgroundWork();
     const attach = () => {
-        if (run !== widgetSkinRun || document.hidden || widgetSkinRendererSuspended || !document.body || widgetSkinObserver) return;
+        if (
+            run !== widgetSkinRun ||
+            document.hidden ||
+            widgetSkinRendererSuspended ||
+            !document.body ||
+            widgetSkinObserver
+        )
+            return;
         startWidgetSkinVisibilityObserver();
         widgetSkinObserver = new MutationObserver(records => {
             try {
@@ -7239,19 +8572,25 @@ function startWidgetSkinRenderer(): void {
         }
     };
     window.addEventListener("discordmaxxer:tournament-mode-changed", onTournamentModeChanged);
-    removeTournamentModeListener = () => window.removeEventListener("discordmaxxer:tournament-mode-changed", onTournamentModeChanged);
+    removeTournamentModeListener = () =>
+        window.removeEventListener("discordmaxxer:tournament-mode-changed", onTournamentModeChanged);
     const mount = () => {
         if (widgetSkinRendererSuspended) {
-            try { scanWidgetSkinCards(700); } catch (error) { console.warn("[DMWidget] initial paused widget skin scan failed:", error); }
+            try {
+                scanWidgetSkinCards(700);
+            } catch (error) {
+                console.warn("[DMWidget] initial paused widget skin scan failed:", error);
+            }
         } else {
             attach();
         }
     };
     if (document.body) mount();
-    else widgetSkinMountTimer = window.setTimeout(() => {
-        widgetSkinMountTimer = null;
-        mount();
-    }, 0);
+    else
+        widgetSkinMountTimer = window.setTimeout(() => {
+            widgetSkinMountTimer = null;
+            mount();
+        }, 0);
 }
 
 function stopWidgetSkinRenderer(): void {
@@ -7274,15 +8613,25 @@ function stopWidgetSkinRenderer(): void {
     clearWidgetSkinPlayingCardHosts();
     widgetSkinPlayingCardTimelineStartedAt = -1;
     widgetSkinRescanAfterEditor = false;
-    if (widgetSkinTimer !== null) { clearTimeout(widgetSkinTimer); widgetSkinTimer = null; }
+    if (widgetSkinTimer !== null) {
+        clearTimeout(widgetSkinTimer);
+        widgetSkinTimer = null;
+    }
     cancelWidgetSkinIdle();
-    if (widgetSkinRescanTimer !== null) { clearInterval(widgetSkinRescanTimer); widgetSkinRescanTimer = null; }
-    if (widgetSkinMountTimer !== null) { clearTimeout(widgetSkinMountTimer); widgetSkinMountTimer = null; }
+    if (widgetSkinRescanTimer !== null) {
+        clearInterval(widgetSkinRescanTimer);
+        widgetSkinRescanTimer = null;
+    }
+    if (widgetSkinMountTimer !== null) {
+        clearTimeout(widgetSkinMountTimer);
+        widgetSkinMountTimer = null;
+    }
     widgetSkinLegacyCleanupDone = false;
     widgetSkinLastScanAt = 0;
     widgetApplicationCacheEpoch++;
     for (const root of Array.from(widgetSkinRoots.keys())) restoreWidgetSkin(root);
     for (const root of Array.from(surfaceSkinRoots.keys())) restoreSurfaceSkin(root);
+    for (const root of Array.from(profileNativeSectionRoots.keys())) restoreProfileNativeSection(root);
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-dm-widget-header-avatar="true"]'))) {
         delete el.dataset.dmWidgetHeaderAvatar;
     }
@@ -7306,18 +8655,31 @@ function widgetSkinProfileTriggerLike(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     let current: Element | null = target;
     for (let depth = 0; current && depth < 8; depth++, current = current.parentElement) {
-        const className = typeof (current as HTMLElement).className === "string" ? (current as HTMLElement).className : "";
+        const className =
+            typeof (current as HTMLElement).className === "string" ? (current as HTMLElement).className : "";
         const role = current.getAttribute("role") ?? "";
         const ariaLabel = current.getAttribute("aria-label") ?? "";
         const title = current.getAttribute("title") ?? "";
         const listItemId = current.getAttribute("data-list-item-id") ?? "";
         const userId = current.getAttribute("data-user-id") ?? current.getAttribute("data-userid") ?? "";
         const signal = `${className} ${role} ${ariaLabel} ${title} ${listItemId}`;
-        if (userId || /avatar|profile|popout|user[-_ ]?(?:panel|profile|info)|member[-_ ]?list/i.test(signal)) return true;
+        if (userId || /avatar|profile|popout|user[-_ ]?(?:panel|profile|info)|member[-_ ]?list/i.test(signal))
+            return true;
         const titleWrapper = current.closest<HTMLElement>("[class*='titleWrapper' i]");
-        if (titleWrapper?.getAttribute("role") === "button"
-            && titleWrapper.parentElement?.querySelector<HTMLElement>("[class*='hiddenVisually' i]")?.textContent?.includes("Direct Message")) return true;
-        if (role === "tab" && /profile|board|activity|app|widget/i.test(`${ariaLabel} ${title} ${current.textContent?.slice(0, 80) ?? ""}`)) return true;
+        if (
+            titleWrapper?.getAttribute("role") === "button" &&
+            titleWrapper.parentElement
+                ?.querySelector<HTMLElement>("[class*='hiddenVisually' i]")
+                ?.textContent?.includes("Direct Message")
+        )
+            return true;
+        if (
+            role === "tab" &&
+            /profile|board|activity|app|widget/i.test(
+                `${ariaLabel} ${title} ${current.textContent?.slice(0, 80) ?? ""}`
+            )
+        )
+            return true;
     }
     return false;
 }
@@ -7344,7 +8706,11 @@ function scheduleWidgetSkinProfileFastScan(): void {
     widgetSkinProfileFastScanTimer = window.setTimeout(() => {
         widgetSkinProfileFastScanTimer = null;
         if (profileWidgetScanPaused()) return;
-        try { scanVisibleProfileWidgetCards(); } catch (error) { console.warn("[DMWidget] profile widget fast scan failed:", error); }
+        try {
+            scanVisibleProfileWidgetCards();
+        } catch (error) {
+            console.warn("[DMWidget] profile widget fast scan failed:", error);
+        }
     }, 0);
 }
 
@@ -7359,7 +8725,9 @@ function startWidgetSkinProfileMountObserver(): void {
             try {
                 if (!profileMountMutationRelevant(records)) return;
                 widgetSkinPlayingCardProbeRequested = true;
-                try { scanVisibleProfileWidgetCards(); } catch {}
+                try {
+                    scanVisibleProfileWidgetCards();
+                } catch {}
                 scheduleWidgetSkinProfileFastScan();
             } catch (error) {
                 console.warn("[DMWidget] profile mount observer ignored during navigation:", error);
@@ -7387,8 +8755,12 @@ function queueWidgetSkinProfileScan(): void {
     if (widgetSkinEditorOpen() || widgetSkinRendererSuspended) return;
     widgetSkinPlayingCardProbeRequested = true;
     startWidgetSkinProfileMountObserver();
-    try { scanWidgetSurfaceSkin(); } catch {}
-    try { scanVisibleProfileWidgetCards(); } catch {}
+    try {
+        scanWidgetSurfaceSkin();
+    } catch {}
+    try {
+        scanVisibleProfileWidgetCards();
+    } catch {}
     scheduleWidgetSkinProfileFastScan();
     const now = Date.now();
     // A single profile click can emit focus + click events. Collapse them so
@@ -7403,8 +8775,16 @@ function queueWidgetSkinProfileScan(): void {
             widgetSkinProfileScanTimers.delete(timer);
             if (profileWidgetScanPaused()) return;
             activeDiscordConversationRowCache = null;
-            try { scanWidgetSurfaceSkin(); } catch (error) { console.warn("[DMWidget] surface skin fast pass failed:", error); }
-            try { scanVisibleProfileWidgetCards(); } catch (error) { console.warn("[DMWidget] profile widget fast scan failed:", error); }
+            try {
+                scanWidgetSurfaceSkin();
+            } catch (error) {
+                console.warn("[DMWidget] surface skin fast pass failed:", error);
+            }
+            try {
+                scanVisibleProfileWidgetCards();
+            } catch (error) {
+                console.warn("[DMWidget] profile widget fast scan failed:", error);
+            }
             // The targeted pass above owns first paint. Let the broad React
             // resolver reconcile in the background instead of launching a
             // second synchronous scan during the profile transition.
@@ -7420,7 +8800,7 @@ function isWidgetPreviewMotionPaused(): boolean {
     return (globalThis as any).Vencord?.PlainSettings?.plugins?.TournamentMode?.manuallyActive === true;
 }
 
-function splitWidgetStat(raw: string): { label: string; value: string; } | null {
+function splitWidgetStat(raw: string): { label: string; value: string } | null {
     const clean = String(raw ?? "").trim();
     if (!clean) return null;
     const divider = clean.indexOf("|");
@@ -7432,23 +8812,46 @@ function splitWidgetStat(raw: string): { label: string; value: string; } | null 
 function WidgetStylePicker() {
     const [, force] = React.useState(0);
     const [previewSize, setPreviewSize] = React.useState<"compact" | "expanded">("compact");
-    const [localHero, setLocalHero] = React.useState<{ slotKey: string; url: string; name: string; } | null>(null);
+    const [localHero, setLocalHero] = React.useState<{ slotKey: string; url: string; name: string } | null>(null);
     const [imageError, setImageError] = React.useState("");
     const [actionBusy, setActionBusy] = React.useState(false);
     const imageInput = React.useRef<HTMLInputElement>(null);
     const localHeroUrl = React.useRef("");
     let rawLive: any = {};
     try {
-        rawLive = settings?.use ? settings.use([
-            "gameTemplate", "widgetStyle", "surfaceSkinMode", "surfaceSkinStyle", "topLayout", "bottomLayout", "appName", "widgetTitle", "heroImageUrl",
-            "fnHeroPreset", "fnIgn", "fnUnrealRank", "fnEarnings", "fnTopPlacement", "fnChapterSeason",
-            "valHeroPreset", "valRiotId", "stat1", "stat2", "stat3", "stat4", "stat5", "stat6",
-            "progressLabel", "progressPercent"
-        ]) : {};
+        rawLive = settings?.use
+            ? settings.use([
+                  "gameTemplate",
+                  "widgetStyle",
+                  "surfaceSkinMode",
+                  "surfaceSkinStyle",
+                  "topLayout",
+                  "bottomLayout",
+                  "appName",
+                  "widgetTitle",
+                  "heroImageUrl",
+                  "fnHeroPreset",
+                  "fnIgn",
+                  "fnUnrealRank",
+                  "fnEarnings",
+                  "fnTopPlacement",
+                  "fnChapterSeason",
+                  "valHeroPreset",
+                  "valRiotId",
+                  "stat1",
+                  "stat2",
+                  "stat3",
+                  "stat4",
+                  "stat5",
+                  "stat6",
+                  "progressLabel",
+                  "progressPercent"
+              ])
+            : {};
     } catch (e) {
         console.warn("[DMWidget] settings.use fallback:", e);
     }
-    const live = (rawLive && typeof rawLive === "object") ? rawLive : safeStore();
+    const live = rawLive && typeof rawLive === "object" ? rawLive : safeStore();
     const template = String(live.gameTemplate ?? safeStore().gameTemplate ?? "none") || "none";
     const initialSlotKey = React.useRef(template).current;
     const initialStyle = React.useRef(String(safeStore().widgetStyle ?? "neonCircuit")).current;
@@ -7474,7 +8877,7 @@ function WidgetStylePicker() {
     React.useEffect(() => {
         const onTmChanged = () => {
             const next = isWidgetPreviewMotionPaused();
-            setTournamentPaused(current => current === next ? current : next);
+            setTournamentPaused(current => (current === next ? current : next));
         };
         window.addEventListener("discordmaxxer:tournament-mode-changed", onTmChanged);
         return () => window.removeEventListener("discordmaxxer:tournament-mode-changed", onTmChanged);
@@ -7485,29 +8888,47 @@ function WidgetStylePicker() {
         if (localHeroUrl.current) URL.revokeObjectURL(localHeroUrl.current);
         localHeroUrl.current = "";
         setLocalHero(null);
-        void ensureSlots().then(() => refreshAttachedWidgetStyles(true)).then(async () => {
-            const slot = getSlot(template);
-            const initial = template === initialSlotKey;
-            const preset = WIDGET_STYLE_PRESETS.find(item => item.id === slot.widgetStyle)
-                ?? (initial ? WIDGET_STYLE_PRESETS.find(item => item.id === initialStyle) : undefined)
-                ?? WIDGET_STYLE_PRESETS[0];
-            const topLayout = slot.topLayout ?? (initial && (initialTopLayout === "hero" || initialTopLayout === "contained") ? initialTopLayout : preset.topLayout);
-            const bottomLayout = slot.bottomLayout ?? (initial && (initialBottomLayout === "stats" || initialBottomLayout === "progress") ? initialBottomLayout : preset.bottomLayout);
-            const next = { ...slot, widgetStyle: preset.id, topLayout, bottomLayout };
-            if (slot.widgetStyle !== next.widgetStyle || slot.topLayout !== next.topLayout || slot.bottomLayout !== next.bottomLayout) setSlot(template, next);
-            const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
-            store.widgetStyle = preset.id;
-            store.topLayout = topLayout;
-            store.bottomLayout = bottomLayout;
-            const file = await getLocalWidgetImage(template);
-            if (!active) return;
-            if (file) {
-                const url = URL.createObjectURL(file);
-                localHeroUrl.current = url;
-                setLocalHero({ slotKey: template, url, name: file.name });
-            }
-            force(value => value + 1);
-        }).catch(e => console.warn("[DMWidget] could not restore this slot's style or image:", e));
+        void ensureSlots()
+            .then(() => refreshAttachedWidgetStyles(true))
+            .then(async () => {
+                const slot = getSlot(template);
+                const initial = template === initialSlotKey;
+                const preset =
+                    WIDGET_STYLE_PRESETS.find(item => item.id === slot.widgetStyle) ??
+                    (initial ? WIDGET_STYLE_PRESETS.find(item => item.id === initialStyle) : undefined) ??
+                    WIDGET_STYLE_PRESETS[0];
+                const topLayout =
+                    slot.topLayout ??
+                    (initial && (initialTopLayout === "hero" || initialTopLayout === "contained")
+                        ? initialTopLayout
+                        : preset.topLayout);
+                const bottomLayout =
+                    slot.bottomLayout ??
+                    (initial && (initialBottomLayout === "stats" || initialBottomLayout === "progress")
+                        ? initialBottomLayout
+                        : preset.bottomLayout);
+                const next = { ...slot, widgetStyle: preset.id, topLayout, bottomLayout };
+                if (
+                    slot.widgetStyle !== next.widgetStyle ||
+                    slot.topLayout !== next.topLayout ||
+                    slot.bottomLayout !== next.bottomLayout
+                )
+                    setSlot(template, next);
+                const store =
+                    typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
+                store.widgetStyle = preset.id;
+                store.topLayout = topLayout;
+                store.bottomLayout = bottomLayout;
+                const file = await getLocalWidgetImage(template);
+                if (!active) return;
+                if (file) {
+                    const url = URL.createObjectURL(file);
+                    localHeroUrl.current = url;
+                    setLocalHero({ slotKey: template, url, name: file.name });
+                }
+                force(value => value + 1);
+            })
+            .catch(e => console.warn("[DMWidget] could not restore this slot's style or image:", e));
         return () => {
             active = false;
             if (localHeroUrl.current) URL.revokeObjectURL(localHeroUrl.current);
@@ -7517,46 +8938,78 @@ function WidgetStylePicker() {
 
     const slot = getSlot(template);
     const fallbackStyle = template === initialSlotKey ? initialStyle : "neonCircuit";
-    const selected = WIDGET_STYLE_PRESETS.find(preset => preset.id === slot.widgetStyle)
-        ?? WIDGET_STYLE_PRESETS.find(preset => preset.id === fallbackStyle)
-        ?? WIDGET_STYLE_PRESETS[0];
-    const existingWidget = SNOWFLAKE.test(slot.appId)
-        || Array.from(attachedWidgetSlots.entries()).some(([appId, slotKey]) => slotKey === template && SNOWFLAKE.test(appId));
-    const topLayout = live.topLayout === "contained" ? "contained" : live.topLayout === "hero" ? "hero" : slot.topLayout ?? selected.topLayout;
-    const bottomLayout = live.bottomLayout === "progress" ? "progress" : live.bottomLayout === "stats" ? "stats" : slot.bottomLayout ?? selected.bottomLayout;
+    const selected =
+        WIDGET_STYLE_PRESETS.find(preset => preset.id === slot.widgetStyle) ??
+        WIDGET_STYLE_PRESETS.find(preset => preset.id === fallbackStyle) ??
+        WIDGET_STYLE_PRESETS[0];
+    const existingWidget =
+        SNOWFLAKE.test(slot.appId) ||
+        Array.from(attachedWidgetSlots.entries()).some(
+            ([appId, slotKey]) => slotKey === template && SNOWFLAKE.test(appId)
+        );
+    const topLayout =
+        live.topLayout === "contained"
+            ? "contained"
+            : live.topLayout === "hero"
+              ? "hero"
+              : (slot.topLayout ?? selected.topLayout);
+    const bottomLayout =
+        live.bottomLayout === "progress"
+            ? "progress"
+            : live.bottomLayout === "stats"
+              ? "stats"
+              : (slot.bottomLayout ?? selected.bottomLayout);
     const previewHero = localHero?.slotKey === template ? localHero.url : heroUrlFor(template, slot);
-    const title = template === "fortnite"
-        ? (getEffectiveFnIgn() || (isDiggyUser() ? "ツDiggyTreeツ" : "Fortnite"))
-        : template === "valorant"
-            ? (getEffectiveRiotId().split("#")[0] || (isDiggyUser() ? "ツDiggy ナ" : "Valorant"))
-            : (String(live.widgetTitle ?? "").trim() || "My Widget");
-    const header = template === "fortnite"
-        ? (() => {
-            const rawCs = String(live.fnChapterSeason ?? "")
-                .replace(/^[\s.·•:/-]+/, "")
-                .replace(/[\s.·•:/-]+$/, "")
-                .trim();
-            return rawCs ? `Fort · ${rawCs}` : "Fort";
-        })()
-        : template === "valorant"
-            ? "Val"
-            : (String(live.appName ?? "").replace(/^[\s.·•:/-]+/, "").replace(/[\s.·•:/-]+$/, "").trim() || "My Widget");
-    const rawStats = template === "fortnite" ? fortniteStatLines()
-        : template === "valorant" ? valorantStatLines()
-            : [1, 2, 3, 4, 5, 6].map(i => String((live as any)[`stat${i}`] ?? ""));
-    const statRows = rawStats.map(splitWidgetStat).filter((row): row is { label: string; value: string; } => !!row).slice(0, 6);
+    const title =
+        template === "fortnite"
+            ? getEffectiveFnIgn() || (isDiggyUser() ? "ツDiggyTreeツ" : "Fortnite")
+            : template === "valorant"
+              ? getEffectiveRiotId().split("#")[0] || (isDiggyUser() ? "ツDiggy ナ" : "Valorant")
+              : String(live.widgetTitle ?? "").trim() || "My Widget";
+    const header =
+        template === "fortnite"
+            ? (() => {
+                  const rawCs = String(live.fnChapterSeason ?? "")
+                      .replace(/^[\s.·•:/-]+/, "")
+                      .replace(/[\s.·•:/-]+$/, "")
+                      .trim();
+                  return rawCs ? `Fort · ${rawCs}` : "Fort";
+              })()
+            : template === "valorant"
+              ? "Val"
+              : String(live.appName ?? "")
+                    .replace(/^[\s.·•:/-]+/, "")
+                    .replace(/[\s.·•:/-]+$/, "")
+                    .trim() || "My Widget";
+    const rawStats =
+        template === "fortnite"
+            ? fortniteStatLines()
+            : template === "valorant"
+              ? valorantStatLines()
+              : [1, 2, 3, 4, 5, 6].map(i => String((live as any)[`stat${i}`] ?? ""));
+    const statRows = rawStats
+        .map(splitWidgetStat)
+        .filter((row): row is { label: string; value: string } => !!row)
+        .slice(0, 6);
     const progressLabel = String(live.progressLabel ?? "Level 1").trim() || "Progress";
     const progressPercent = Math.max(0, Math.min(100, Number(live.progressPercent ?? 50)));
-    const surfaceMode: SurfaceSkinMode = live.surfaceSkinMode === "independent" || live.surfaceSkinMode === "off" ? live.surfaceSkinMode : "follow";
+    const surfaceMode: SurfaceSkinMode =
+        live.surfaceSkinMode === "independent" || live.surfaceSkinMode === "off" ? live.surfaceSkinMode : "follow";
     const surfaceStyleId = String(live.surfaceSkinStyle ?? "emberProtocol");
-    const surfaceSelected = surfaceMode === "independent"
-        ? WIDGET_STYLE_PRESETS.find(preset => preset.id === surfaceStyleId) ?? WIDGET_STYLE_PRESETS.find(preset => preset.id === "emberProtocol") ?? selected
-        : surfaceMode === "follow" ? selected : null;
+    const surfaceSelected =
+        surfaceMode === "independent"
+            ? (WIDGET_STYLE_PRESETS.find(preset => preset.id === surfaceStyleId) ??
+              WIDGET_STYLE_PRESETS.find(preset => preset.id === "emberProtocol") ??
+              selected)
+            : surfaceMode === "follow"
+              ? selected
+              : null;
 
     const selectStyleTarget = (slotKey: string) => {
         const targetSlot = getSlot(slotKey);
-        const targetPreset = WIDGET_STYLE_PRESETS.find(item => item.id === targetSlot.widgetStyle) ?? WIDGET_STYLE_PRESETS[0];
-        const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+        const targetPreset =
+            WIDGET_STYLE_PRESETS.find(item => item.id === targetSlot.widgetStyle) ?? WIDGET_STYLE_PRESETS[0];
+        const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
         // Game template remains the canonical editor target. Mirroring the
         // target's saved style here also makes the preview and Create/Update
         // respond in the same click, without waiting for the restore effect.
@@ -7568,18 +9021,29 @@ function WidgetStylePicker() {
     };
 
     const choose = (preset: WidgetStylePreset) => {
-        const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+        const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
         const current = getSlot(template);
         const updatedAt = Math.max(Date.now(), Number(current.widgetStyleUpdatedAt ?? 0) + 1);
         // A skin choice must not rewrite the content geometry of an existing
         // widget. User's explicit topLayout / bottomLayout choice takes priority over preset defaults.
         const cachedPublished = publishedWidgetSnapshots.get(template);
-        const userExplicitTop = current.topLayout || (store.topLayout === "hero" || store.topLayout === "contained" ? store.topLayout : undefined);
+        const userExplicitTop =
+            current.topLayout ||
+            (store.topLayout === "hero" || store.topLayout === "contained" ? store.topLayout : undefined);
         const nextTopLayout = userExplicitTop ?? cachedPublished?.topLayout ?? preset.topLayout;
-        const userExplicitBottom = current.bottomLayout || (store.bottomLayout === "progress" || store.bottomLayout === "stats" ? store.bottomLayout : undefined);
+        const userExplicitBottom =
+            current.bottomLayout ||
+            (store.bottomLayout === "progress" || store.bottomLayout === "stats" ? store.bottomLayout : undefined);
         const nextBottomLayout = userExplicitBottom ?? cachedPublished?.bottomLayout ?? preset.bottomLayout;
         const selectedPreset = presetWithLayouts(preset, nextTopLayout, nextBottomLayout);
-        setSlot(template, { ...current, widgetStyle: preset.id, widgetStyleSource: "local", widgetStyleUpdatedAt: updatedAt, topLayout: nextTopLayout, bottomLayout: nextBottomLayout });
+        setSlot(template, {
+            ...current,
+            widgetStyle: preset.id,
+            widgetStyleSource: "local",
+            widgetStyleUpdatedAt: updatedAt,
+            topLayout: nextTopLayout,
+            bottomLayout: nextBottomLayout
+        });
         store.widgetStyle = preset.id;
         store.topLayout = nextTopLayout;
         store.bottomLayout = nextBottomLayout;
@@ -7593,7 +9057,7 @@ function WidgetStylePicker() {
     };
 
     const chooseTopLayout = (layout: "hero" | "contained") => {
-        const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+        const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
         const current = getSlot(template);
         const updatedAt = Math.max(Date.now(), Number(current.widgetStyleUpdatedAt ?? 0) + 1);
         const updated = { ...current, topLayout: layout, widgetStyleUpdatedAt: updatedAt };
@@ -7624,14 +9088,14 @@ function WidgetStylePicker() {
     };
 
     const chooseSurfaceMode = (mode: SurfaceSkinMode) => {
-        const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+        const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
         store.surfaceSkinMode = mode;
         requestSurfaceSkinRescan();
         force(value => value + 1);
     };
 
     const chooseSurfaceStyle = (preset: WidgetStylePreset) => {
-        const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+        const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
         store.surfaceSkinStyle = preset.id;
         store.surfaceSkinMode = "independent";
         requestSurfaceSkinRescan();
@@ -7664,7 +9128,11 @@ function WidgetStylePicker() {
         try {
             await saveLocalWidgetImage(template, file);
             installLocalPreview(file);
-            toast("Image saved on this PC. Press Create/Update to upload it to your widget app; choosing a file does not publish anything.", Toasts.Type.SUCCESS, 6500);
+            toast(
+                "Image saved on this PC. Press Create/Update to upload it to your widget app; choosing a file does not publish anything.",
+                Toasts.Type.SUCCESS,
+                6500
+            );
         } catch (e) {
             const message = e instanceof Error ? e.message : "Couldn't save that image file.";
             setImageError(message);
@@ -7694,27 +9162,98 @@ function WidgetStylePicker() {
     } as any;
 
     return (
-        <div style={{ margin: "8px 0 12px", padding: 14, border: "1px solid rgba(255,255,255,.12)", borderRadius: 12, background: "linear-gradient(145deg, rgba(255,255,255,.045), rgba(255,255,255,.015))", color: "#f2f3f5" }}>
+        <div
+            style={{
+                margin: "8px 0 12px",
+                padding: 14,
+                border: "1px solid rgba(255,255,255,.12)",
+                borderRadius: 12,
+                background: "linear-gradient(145deg, rgba(255,255,255,.045), rgba(255,255,255,.015))",
+                color: "#f2f3f5"
+            }}
+        >
             <style>{WIDGET_PREVIEW_MOTION_CSS}</style>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div
+                style={{
+                    display: "flex",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    flexWrap: "wrap"
+                }}
+            >
                 <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: ".01em" }}>✦ Choose a widget skin</div>
-                <span style={{ fontSize: 11, color: selected.accent }}>{SLOT_LABEL[template] ?? template} · {selected.name}</span>
+                <span style={{ fontSize: 11, color: selected.accent }}>
+                    {SLOT_LABEL[template] ?? template} · {selected.name}
+                </span>
             </div>
-            <div style={{ marginTop: 8, padding: "8px 10px", borderRadius: 8, border: `1px solid ${existingWidget ? "rgba(35,165,90,.55)" : "rgba(255,255,255,.12)"}`, background: existingWidget ? "rgba(35,165,90,.10)" : "rgba(0,0,0,.14)", fontSize: 11.5, lineHeight: 1.45, color: "#c9ced9" }}>
-                {existingWidget ? <><b style={{ color: "#7ee2a8" }}>Existing widget found.</b> Choose a skin and it applies to this widget in Discordmaxxer immediately — no Riot ID, Name#Tag, or HenrikDev key is needed. Updating the published card's stats/content is a separate action below.</> : <>For a widget already on your profile, skin selection is local to Discordmaxxer and does not need game credentials. New game cards only need credentials when you want live stats.</>}
+            <div
+                style={{
+                    marginTop: 8,
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: `1px solid ${existingWidget ? "rgba(35,165,90,.55)" : "rgba(255,255,255,.12)"}`,
+                    background: existingWidget ? "rgba(35,165,90,.10)" : "rgba(0,0,0,.14)",
+                    fontSize: 11.5,
+                    lineHeight: 1.45,
+                    color: "#c9ced9"
+                }}
+            >
+                {existingWidget ? (
+                    <>
+                        <b style={{ color: "#7ee2a8" }}>Existing widget found.</b> Choose a skin and it applies to this
+                        widget in Discordmaxxer immediately — no Riot ID, Name#Tag, or HenrikDev key is needed. Updating
+                        the published card's stats/content is a separate action below.
+                    </>
+                ) : (
+                    <>
+                        For a widget already on your profile, skin selection is local to Discordmaxxer and does not need
+                        game credentials. New game cards only need credentials when you want live stats.
+                    </>
+                )}
             </div>
-            <div style={{ margin: "10px 0 12px", padding: 10, borderRadius: 9, border: "1px solid rgba(255,255,255,.12)", background: "rgba(0,0,0,.14)" }}>
-                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 800, color: "#f2f3f5" }}>Style each widget independently</span>
+            <div
+                style={{
+                    margin: "10px 0 12px",
+                    padding: 10,
+                    borderRadius: 9,
+                    border: "1px solid rgba(255,255,255,.12)",
+                    background: "rgba(0,0,0,.14)"
+                }}
+            >
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "baseline",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        flexWrap: "wrap"
+                    }}
+                >
+                    <span style={{ fontSize: 11.5, fontWeight: 800, color: "#f2f3f5" }}>
+                        Style each widget independently
+                    </span>
                     <span style={{ fontSize: 10, color: "#aeb5c5" }}>Styling: {SLOT_LABEL[template] ?? template}</span>
                 </div>
                 <div style={{ marginTop: 3, fontSize: 10.5, lineHeight: 1.35, color: "#aeb5c5" }}>
-                    Pick a widget here, then choose a skin below. Valorant, Fortnite, and Custom keep separate choices, so changing one will not restyle the others.
+                    Pick a widget here, then choose a skin below. Valorant, Fortnite, and Custom keep separate choices,
+                    so changing one will not restyle the others.
                 </div>
-                <div role="group" aria-label="Choose which widget to style" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 6, marginTop: 8 }}>
+                <div
+                    role="group"
+                    aria-label="Choose which widget to style"
+                    style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))",
+                        gap: 6,
+                        marginTop: 8
+                    }}
+                >
                     {WIDGET_STYLE_SLOT_KEYS.map(slotKey => {
                         const targetSlot = getSlot(slotKey);
-                        const targetPreset = WIDGET_STYLE_PRESETS.find(item => item.id === targetSlot.widgetStyle) ?? WIDGET_STYLE_PRESETS[0];
+                        const targetPreset =
+                            WIDGET_STYLE_PRESETS.find(item => item.id === targetSlot.widgetStyle) ??
+                            WIDGET_STYLE_PRESETS[0];
                         const isTarget = template === slotKey;
                         const isPublished = SNOWFLAKE.test(targetSlot.appId);
                         return (
@@ -7725,63 +9264,222 @@ function WidgetStylePicker() {
                                 aria-label={`Style ${SLOT_LABEL[slotKey] ?? slotKey} widget`}
                                 onClick={() => selectStyleTarget(slotKey)}
                                 style={{
-                                    minWidth: 0, padding: "7px 8px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3,
-                                    textAlign: "left", borderRadius: 7, border: `1px solid ${isTarget ? targetPreset.accent : "rgba(255,255,255,.13)"}`,
-                                    background: isTarget ? `linear-gradient(135deg, ${targetPreset.accent}20, rgba(255,255,255,.035))` : "rgba(255,255,255,.025)",
-                                    color: "#f2f3f5", cursor: "pointer", boxShadow: isTarget ? `0 0 0 1px ${targetPreset.accent}33` : "none"
+                                    minWidth: 0,
+                                    padding: "7px 8px",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    alignItems: "flex-start",
+                                    gap: 3,
+                                    textAlign: "left",
+                                    borderRadius: 7,
+                                    border: `1px solid ${isTarget ? targetPreset.accent : "rgba(255,255,255,.13)"}`,
+                                    background: isTarget
+                                        ? `linear-gradient(135deg, ${targetPreset.accent}20, rgba(255,255,255,.035))`
+                                        : "rgba(255,255,255,.025)",
+                                    color: "#f2f3f5",
+                                    cursor: "pointer",
+                                    boxShadow: isTarget ? `0 0 0 1px ${targetPreset.accent}33` : "none"
                                 }}
                             >
-                                <span style={{ width: "100%", display: "flex", justifyContent: "space-between", gap: 5, alignItems: "center" }}>
-                                    <span style={{ fontSize: 10.5, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{isTarget ? "✓ " : ""}{SLOT_LABEL[slotKey] ?? slotKey}</span>
-                                    <span style={{ flex: "0 0 auto", width: 7, height: 7, borderRadius: "50%", background: targetPreset.accent, boxShadow: `0 0 8px ${targetPreset.accent}99` }} aria-hidden="true" />
+                                <span
+                                    style={{
+                                        width: "100%",
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        gap: 5,
+                                        alignItems: "center"
+                                    }}
+                                >
+                                    <span
+                                        style={{
+                                            fontSize: 10.5,
+                                            fontWeight: 800,
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap"
+                                        }}
+                                    >
+                                        {isTarget ? "✓ " : ""}
+                                        {SLOT_LABEL[slotKey] ?? slotKey}
+                                    </span>
+                                    <span
+                                        style={{
+                                            flex: "0 0 auto",
+                                            width: 7,
+                                            height: 7,
+                                            borderRadius: "50%",
+                                            background: targetPreset.accent,
+                                            boxShadow: `0 0 8px ${targetPreset.accent}99`
+                                        }}
+                                        aria-hidden="true"
+                                    />
                                 </span>
-                                <span style={{ maxWidth: "100%", fontSize: 9.5, color: targetPreset.accent, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{targetPreset.name}</span>
-                                <span style={{ fontSize: 9, color: "#aeb5c5" }}>{isPublished ? "Published widget" : "Ready to create"}</span>
+                                <span
+                                    style={{
+                                        maxWidth: "100%",
+                                        fontSize: 9.5,
+                                        color: targetPreset.accent,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap"
+                                    }}
+                                >
+                                    {targetPreset.name}
+                                </span>
+                                <span style={{ fontSize: 9, color: "#aeb5c5" }}>
+                                    {isPublished ? "Published widget" : "Ready to create"}
+                                </span>
                             </button>
                         );
                     })}
                 </div>
             </div>
-            <div style={{ margin: "0 0 12px", padding: 10, borderRadius: 9, border: `1px solid ${surfaceSelected ? `${surfaceSelected.accent}42` : "rgba(255,255,255,.12)"}`, background: surfaceSelected ? `${surfaceSelected.surface}99` : "rgba(0,0,0,.14)" }}>
-                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div
+                style={{
+                    margin: "0 0 12px",
+                    padding: 10,
+                    borderRadius: 9,
+                    border: `1px solid ${surfaceSelected ? `${surfaceSelected.accent}42` : "rgba(255,255,255,.12)"}`,
+                    background: surfaceSelected ? `${surfaceSelected.surface}99` : "rgba(0,0,0,.14)"
+                }}
+            >
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "baseline",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        flexWrap: "wrap"
+                    }}
+                >
                     <span style={{ fontSize: 11.5, fontWeight: 800, color: "#f2f3f5" }}>Discord chrome skin</span>
-                    <span style={{ fontSize: 10, color: surfaceSelected?.accent ?? "#aeb5c5" }}>Lightweight layer · separate from widget cards</span>
+                    <span style={{ fontSize: 10, color: surfaceSelected?.accent ?? "#aeb5c5" }}>
+                        Lightweight layer · separate from widget cards
+                    </span>
                 </div>
                 <div style={{ marginTop: 3, fontSize: 10.5, lineHeight: 1.4, color: "#aeb5c5" }}>
-                    Controls the optional look on Friends/DM rows, online people, Active Now, and profile/popout shells. The actual profile widget cards keep their own per-widget choices, so this accidental-but-liked look can be changed independently without making the card renderer heavier.
+                    Controls the optional look on Friends/DM rows, online people, Active Now, and profile/popout shells.
+                    The actual profile widget cards keep their own per-widget choices, so this accidental-but-liked look
+                    can be changed independently without making the card renderer heavier.
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
                     <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "#c5c9d4" }}>
                         <span>Surface mode</span>
-                        <select value={surfaceMode} onChange={event => chooseSurfaceMode(event.currentTarget.value as SurfaceSkinMode)} style={{ minWidth: 150, border: "1px solid rgba(255,255,255,.18)", borderRadius: 6, background: "#1d1f27", color: "#f2f3f5", padding: "5px 7px", fontSize: 10.5 }}>
+                        <select
+                            value={surfaceMode}
+                            onChange={event => chooseSurfaceMode(event.currentTarget.value as SurfaceSkinMode)}
+                            style={{
+                                minWidth: 150,
+                                border: "1px solid rgba(255,255,255,.18)",
+                                borderRadius: 6,
+                                background: "#1d1f27",
+                                color: "#f2f3f5",
+                                padding: "5px 7px",
+                                fontSize: 10.5
+                            }}
+                        >
                             <option value="follow">Follow widget skin</option>
                             <option value="independent">Use separate skin</option>
                             <option value="off">Off</option>
                         </select>
                     </label>
-                    {surfaceMode === "independent" && <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "#c5c9d4" }}>
-                        <span>Surface style</span>
-                        <select value={surfaceSelected?.id ?? surfaceStyleId} onChange={event => { const preset = WIDGET_STYLE_PRESETS.find(item => item.id === event.currentTarget.value); if (preset) chooseSurfaceStyle(preset); }} style={{ minWidth: 150, border: "1px solid rgba(255,255,255,.18)", borderRadius: 6, background: "#1d1f27", color: "#f2f3f5", padding: "5px 7px", fontSize: 10.5 }}>
-                            {WIDGET_STYLE_PRESETS.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-                        </select>
-                    </label>}
+                    {surfaceMode === "independent" && (
+                        <label
+                            style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "#c5c9d4" }}
+                        >
+                            <span>Surface style</span>
+                            <select
+                                value={surfaceSelected?.id ?? surfaceStyleId}
+                                onChange={event => {
+                                    const preset = WIDGET_STYLE_PRESETS.find(
+                                        item => item.id === event.currentTarget.value
+                                    );
+                                    if (preset) chooseSurfaceStyle(preset);
+                                }}
+                                style={{
+                                    minWidth: 150,
+                                    border: "1px solid rgba(255,255,255,.18)",
+                                    borderRadius: 6,
+                                    background: "#1d1f27",
+                                    color: "#f2f3f5",
+                                    padding: "5px 7px",
+                                    fontSize: 10.5
+                                }}
+                            >
+                                {WIDGET_STYLE_PRESETS.map(preset => (
+                                    <option key={preset.id} value={preset.id}>
+                                        {preset.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
                     <span style={{ fontSize: 10, color: surfaceSelected?.accent ?? "#aeb5c5" }}>
-                        {surfaceMode === "off" ? "Surface decoration disabled." : `Using ${surfaceSelected?.name ?? "the selected surface skin"}.`}
+                        {surfaceMode === "off"
+                            ? "Surface decoration disabled."
+                            : `Using ${surfaceSelected?.name ?? "the selected surface skin"}.`}
                     </span>
                 </div>
             </div>
-            {existingWidget && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12, padding: "8px 10px", borderRadius: 8, border: `1px solid ${selected.accent}42`, background: `${selected.surface}cc` }}>
-                <button type="button" disabled={vanillaBusy} onClick={() => void publishVanillaFallback()} style={{ border: `1px solid ${selected.accent}88`, background: `${selected.accent}20`, color: "#f2f3f5", borderRadius: 7, padding: "7px 10px", cursor: vanillaBusy ? "wait" : "pointer", fontWeight: 750, fontSize: 11 }}>
-                    {vanillaBusy ? "Publishing static skin…" : slot.vanillaSkinAssetKey ? "Republish static skin for vanilla Discord" : "Publish static skin for vanilla Discord"}
-                </button>
-                <span style={{ flex: "1 1 260px", fontSize: 10.5, lineHeight: 1.4, color: "#c5c9d4" }}>
-                    This is the cross-client bridge: it replaces the public hero image with a still, themed composite while preserving the published title/stats. Vanilla Discord can see the image; it cannot receive the live CSS glow or animation. Discord's widget rollout still controls whether a viewer sees the card.
-                </span>
-            </div>}
+            {existingWidget && (
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        marginBottom: 12,
+                        padding: "8px 10px",
+                        borderRadius: 8,
+                        border: `1px solid ${selected.accent}42`,
+                        background: `${selected.surface}cc`
+                    }}
+                >
+                    <button
+                        type="button"
+                        disabled={vanillaBusy}
+                        onClick={() => void publishVanillaFallback()}
+                        style={{
+                            border: `1px solid ${selected.accent}88`,
+                            background: `${selected.accent}20`,
+                            color: "#f2f3f5",
+                            borderRadius: 7,
+                            padding: "7px 10px",
+                            cursor: vanillaBusy ? "wait" : "pointer",
+                            fontWeight: 750,
+                            fontSize: 11
+                        }}
+                    >
+                        {vanillaBusy
+                            ? "Publishing static skin…"
+                            : slot.vanillaSkinAssetKey
+                              ? "Republish static skin for vanilla Discord"
+                              : "Publish static skin for vanilla Discord"}
+                    </button>
+                    <span style={{ flex: "1 1 260px", fontSize: 10.5, lineHeight: 1.4, color: "#c5c9d4" }}>
+                        This is the cross-client bridge: it replaces the public hero image with a still, themed
+                        composite while preserving the published title/stats. Vanilla Discord can see the image; it
+                        cannot receive the live CSS glow or animation. Discord's widget rollout still controls whether a
+                        viewer sees the card.
+                    </span>
+                </div>
+            )}
             <div style={{ margin: "5px 0 12px", fontSize: 11.5, lineHeight: 1.45, color: "#c5c9d4" }}>
-                Nine art-directed skins bring their own geometry, frame, ornament, palette, and motion. Select one and the real Discordmaxxer widget card updates immediately; Create/Update republishes the supported Discord layout and image fields. Use the explicit static-skin button above when you want the selected look represented for vanilla Discord viewers too.
+                Nine art-directed skins bring their own geometry, frame, ornament, palette, and motion. Select one and
+                the real Discordmaxxer widget card updates immediately; Create/Update republishes the supported Discord
+                layout and image fields. Use the explicit static-skin button above when you want the selected look
+                represented for vanilla Discord viewers too.
             </div>
-            <div role="group" aria-label="Choose a profile widget style" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 8, marginBottom: 12 }}>
+            <div
+                role="group"
+                aria-label="Choose a profile widget style"
+                style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+                    gap: 8,
+                    marginBottom: 12
+                }}
+            >
                 {WIDGET_STYLE_PRESETS.map(preset => {
                     const isActive = selected.id === preset.id;
                     const displayedBottomLayout = preset.bottomLayout;
@@ -7794,37 +9492,199 @@ function WidgetStylePicker() {
                             title={`${preset.name}: ${preset.mood}`}
                             onClick={() => choose(preset)}
                             style={{
-                                minHeight: 120, padding: "8px 9px", display: "flex", flexDirection: "column", alignItems: "stretch", justifyContent: "space-between", gap: 6,
-                                textAlign: "left", borderRadius: 9, border: `1px solid ${isActive ? preset.accent : "rgba(255,255,255,.13)"}`,
+                                minHeight: 120,
+                                padding: "8px 9px",
+                                display: "flex",
+                                flexDirection: "column",
+                                alignItems: "stretch",
+                                justifyContent: "space-between",
+                                gap: 6,
+                                textAlign: "left",
+                                borderRadius: 9,
+                                border: `1px solid ${isActive ? preset.accent : "rgba(255,255,255,.13)"}`,
                                 background: preset.surface,
-                                color: "#f2f3f5", cursor: "pointer",
-                                boxShadow: isActive ? `0 0 0 1px ${preset.accent}55, 0 8px 24px ${preset.accent}28` : "none",
+                                color: "#f2f3f5",
+                                cursor: "pointer",
+                                boxShadow: isActive
+                                    ? `0 0 0 1px ${preset.accent}55, 0 8px 24px ${preset.accent}28`
+                                    : "none",
                                 transition: "border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease"
                             }}
                         >
-                            <span style={{ position: "relative", zIndex: 1, display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
+                            <span
+                                style={{
+                                    position: "relative",
+                                    zIndex: 1,
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    gap: 6,
+                                    alignItems: "center"
+                                }}
+                            >
                                 <span style={{ fontSize: 16, color: preset.accent }}>{preset.glyph}</span>
-                                <span style={{ fontSize: 9, color: preset.accent }}>{preset.topLayout.toUpperCase()} · {displayedBottomLayout.toUpperCase()}</span>
+                                <span style={{ fontSize: 9, color: preset.accent }}>
+                                    {preset.topLayout.toUpperCase()} · {displayedBottomLayout.toUpperCase()}
+                                </span>
                             </span>
-                            <div className="dm-widget-style-swatch" data-style={preset.id} data-motion={preset.motion} data-motion-paused={tournamentPaused ? "true" : "false"} data-frame={preset.frame} data-ornament={preset.ornament} aria-hidden="true" style={{ height: 42, overflow: "hidden", padding: 5, borderRadius: 6, border: `1px solid ${preset.accent}4c`, background: preset.surface }}>
-                                <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 5, height: 19 }}>
-                                    {preset.topLayout === "contained" && <span style={{ width: 16, height: 16, borderRadius: 3, background: `linear-gradient(145deg, ${preset.accent}b0, ${preset.secondary}8c)` }} />}
-                                    <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", height: 3, width: "48%", borderRadius: 4, background: preset.accent }} /><span style={{ display: "block", height: 3, width: "72%", marginTop: 4, borderRadius: 4, background: "rgba(255,255,255,.24)" }} /></span>
-                                    {preset.topLayout === "hero" && <span style={{ width: 22, height: 18, borderRadius: 3, background: `linear-gradient(135deg, ${preset.accent}b0, ${preset.secondary}8c)` }} />}
+                            <div
+                                className="dm-widget-style-swatch"
+                                data-style={preset.id}
+                                data-motion={preset.motion}
+                                data-motion-paused={tournamentPaused ? "true" : "false"}
+                                data-frame={preset.frame}
+                                data-ornament={preset.ornament}
+                                aria-hidden="true"
+                                style={{
+                                    height: 42,
+                                    overflow: "hidden",
+                                    padding: 5,
+                                    borderRadius: 6,
+                                    border: `1px solid ${preset.accent}4c`,
+                                    background: preset.surface
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        position: "relative",
+                                        zIndex: 1,
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 5,
+                                        height: 19
+                                    }}
+                                >
+                                    {preset.topLayout === "contained" && (
+                                        <span
+                                            style={{
+                                                width: 16,
+                                                height: 16,
+                                                borderRadius: 3,
+                                                background: `linear-gradient(145deg, ${preset.accent}b0, ${preset.secondary}8c)`
+                                            }}
+                                        />
+                                    )}
+                                    <span style={{ flex: 1, minWidth: 0 }}>
+                                        <span
+                                            style={{
+                                                display: "block",
+                                                height: 3,
+                                                width: "48%",
+                                                borderRadius: 4,
+                                                background: preset.accent
+                                            }}
+                                        />
+                                        <span
+                                            style={{
+                                                display: "block",
+                                                height: 3,
+                                                width: "72%",
+                                                marginTop: 4,
+                                                borderRadius: 4,
+                                                background: "rgba(255,255,255,.24)"
+                                            }}
+                                        />
+                                    </span>
+                                    {preset.topLayout === "hero" && (
+                                        <span
+                                            style={{
+                                                width: 22,
+                                                height: 18,
+                                                borderRadius: 3,
+                                                background: `linear-gradient(135deg, ${preset.accent}b0, ${preset.secondary}8c)`
+                                            }}
+                                        />
+                                    )}
                                 </div>
-                                {displayedBottomLayout === "progress" ? <div style={{ position: "relative", zIndex: 1, height: 3, marginTop: 4, borderRadius: 5, background: `linear-gradient(90deg, ${preset.accent} 65%, rgba(255,255,255,.16) 65%)` }} /> : <div style={{ position: "relative", zIndex: 1, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3, marginTop: 3 }}><span style={{ height: 3, background: `${preset.accent}99`, borderRadius: 4 }} /><span style={{ height: 3, background: "rgba(255,255,255,.24)", borderRadius: 4 }} /><span style={{ height: 3, background: "rgba(255,255,255,.24)", borderRadius: 4 }} /><span style={{ height: 3, background: `${preset.secondary}99`, borderRadius: 4 }} /></div>}
+                                {displayedBottomLayout === "progress" ? (
+                                    <div
+                                        style={{
+                                            position: "relative",
+                                            zIndex: 1,
+                                            height: 3,
+                                            marginTop: 4,
+                                            borderRadius: 5,
+                                            background: `linear-gradient(90deg, ${preset.accent} 65%, rgba(255,255,255,.16) 65%)`
+                                        }}
+                                    />
+                                ) : (
+                                    <div
+                                        style={{
+                                            position: "relative",
+                                            zIndex: 1,
+                                            display: "grid",
+                                            gridTemplateColumns: "1fr 1fr",
+                                            gap: 3,
+                                            marginTop: 3
+                                        }}
+                                    >
+                                        <span
+                                            style={{ height: 3, background: `${preset.accent}99`, borderRadius: 4 }}
+                                        />
+                                        <span
+                                            style={{ height: 3, background: "rgba(255,255,255,.24)", borderRadius: 4 }}
+                                        />
+                                        <span
+                                            style={{ height: 3, background: "rgba(255,255,255,.24)", borderRadius: 4 }}
+                                        />
+                                        <span
+                                            style={{ height: 3, background: `${preset.secondary}99`, borderRadius: 4 }}
+                                        />
+                                    </div>
+                                )}
                             </div>
-                            <span style={{ position: "relative", zIndex: 1, fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>{isActive ? "✓ " : ""}{preset.name}</span>
-                            <span style={{ position: "relative", zIndex: 1, fontSize: 9.5, lineHeight: 1.2, color: "#c5c9d4" }}>{preset.mood}</span>
+                            <span
+                                style={{
+                                    position: "relative",
+                                    zIndex: 1,
+                                    fontSize: 11.5,
+                                    fontWeight: 800,
+                                    lineHeight: 1.2
+                                }}
+                            >
+                                {isActive ? "✓ " : ""}
+                                {preset.name}
+                            </span>
+                            <span
+                                style={{
+                                    position: "relative",
+                                    zIndex: 1,
+                                    fontSize: 9.5,
+                                    lineHeight: 1.2,
+                                    color: "#c5c9d4"
+                                }}
+                            >
+                                {preset.mood}
+                            </span>
                         </button>
                     );
                 })}
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+            <div
+                style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    marginBottom: 8,
+                    flexWrap: "wrap"
+                }}
+            >
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 11, fontWeight: 750, letterSpacing: ".08em", textTransform: "uppercase", color: "#c5c9d4" }}>Live preview</span>
-                    <span style={{ fontSize: 10, color: selected.accent, fontWeight: 600 }}>({topLayout === "hero" ? "Banner: Unboxed cutout" : "Boxed image"})</span>
+                    <span
+                        style={{
+                            fontSize: 11,
+                            fontWeight: 750,
+                            letterSpacing: ".08em",
+                            textTransform: "uppercase",
+                            color: "#c5c9d4"
+                        }}
+                    >
+                        Live preview
+                    </span>
+                    <span style={{ fontSize: 10, color: selected.accent, fontWeight: 600 }}>
+                        ({topLayout === "hero" ? "Banner: Unboxed cutout" : "Boxed image"})
+                    </span>
                 </div>
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                     <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
@@ -7866,7 +9726,25 @@ function WidgetStylePicker() {
                     </div>
                     <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                         <span style={{ fontSize: 10, color: "#a8adba", marginRight: 2 }}>Preview size</span>
-                        {(["compact", "expanded"] as const).map(size => <button key={size} type="button" aria-pressed={previewSize === size} onClick={() => setPreviewSize(size)} style={{ padding: "4px 8px", borderRadius: 6, border: `1px solid ${previewSize === size ? selected.accent : "rgba(255,255,255,.18)"}`, background: previewSize === size ? `${selected.accent}20` : "transparent", color: previewSize === size ? selected.accent : "#c5c9d4", cursor: "pointer", fontSize: 10 }}>{size === "compact" ? "Compact" : "Expanded"}</button>)}
+                        {(["compact", "expanded"] as const).map(size => (
+                            <button
+                                key={size}
+                                type="button"
+                                aria-pressed={previewSize === size}
+                                onClick={() => setPreviewSize(size)}
+                                style={{
+                                    padding: "4px 8px",
+                                    borderRadius: 6,
+                                    border: `1px solid ${previewSize === size ? selected.accent : "rgba(255,255,255,.18)"}`,
+                                    background: previewSize === size ? `${selected.accent}20` : "transparent",
+                                    color: previewSize === size ? selected.accent : "#c5c9d4",
+                                    cursor: "pointer",
+                                    fontSize: 10
+                                }}
+                            >
+                                {size === "compact" ? "Compact" : "Expanded"}
+                            </button>
+                        ))}
                     </div>
                 </div>
             </div>
@@ -7879,74 +9757,407 @@ function WidgetStylePicker() {
                 data-ornament={selected.ornament}
                 style={{
                     ...themeVars,
-                    position: "relative", overflow: "hidden", width: "100%", maxWidth: previewSize === "compact" ? 340 : 520, minHeight: previewSize === "compact" ? 132 : 174, boxSizing: "border-box", padding: previewSize === "compact" ? 10 : 13,
-                    borderRadius: 10, border: `1px solid ${selected.accent}72`,
+                    position: "relative",
+                    overflow: "hidden",
+                    width: "100%",
+                    maxWidth: previewSize === "compact" ? 340 : 520,
+                    minHeight: previewSize === "compact" ? 132 : 174,
+                    boxSizing: "border-box",
+                    padding: previewSize === "compact" ? 10 : 13,
+                    borderRadius: 10,
+                    border: `1px solid ${selected.accent}72`,
                     background: `radial-gradient(ellipse at 92% 0%, ${selected.secondary}38, transparent 48%), linear-gradient(135deg, ${selected.surface}, #171922 78%)`,
-                    boxShadow: `0 0 0 1px ${selected.accent}20, 0 10px 34px ${selected.accent}28, inset 0 0 28px ${selected.accent}12`, isolation: "isolate"
+                    boxShadow: `0 0 0 1px ${selected.accent}20, 0 10px 34px ${selected.accent}28, inset 0 0 28px ${selected.accent}12`,
+                    isolation: "isolate"
                 }}
                 aria-label={`${selected.name} widget preview`}
             >
-                <div style={{ position: "relative", zIndex: 1, fontSize: 10, fontWeight: 750, letterSpacing: ".09em", textTransform: "uppercase", color: selected.accent, marginBottom: 9 }}>{header}</div>
+                <div
+                    style={{
+                        position: "relative",
+                        zIndex: 1,
+                        fontSize: 10,
+                        fontWeight: 750,
+                        letterSpacing: ".09em",
+                        textTransform: "uppercase",
+                        color: selected.accent,
+                        marginBottom: 9
+                    }}
+                >
+                    {header}
+                </div>
                 {topLayout === "hero" ? (
-                    <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 66 }}>
+                    <div
+                        style={{
+                            position: "relative",
+                            zIndex: 1,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            minHeight: 66
+                        }}
+                    >
                         <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: 18, fontWeight: 850, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#f4f6fb" }}>{title}</div>
-                            <div style={{ marginTop: 5, fontSize: 10, color: "#aeb5c5" }}>PROFILE WIDGET <span style={{ color: selected.accent }}> / {template === "none" ? "CUSTOM" : template.toUpperCase()}</span></div>
+                            <div
+                                style={{
+                                    fontSize: 18,
+                                    fontWeight: 850,
+                                    lineHeight: 1.1,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                    color: "#f4f6fb"
+                                }}
+                            >
+                                {title}
+                            </div>
+                            <div style={{ marginTop: 5, fontSize: 10, color: "#aeb5c5" }}>
+                                PROFILE WIDGET{" "}
+                                <span style={{ color: selected.accent }}>
+                                    {" "}
+                                    / {template === "none" ? "CUSTOM" : template.toUpperCase()}
+                                </span>
+                            </div>
                         </div>
-                        {previewHero ? <PreviewImage url={previewHero} alt="Widget hero art preview" fallbackLabel="Hero unavailable" style={{ width: 82, height: 68, objectFit: "contain", objectPosition: "center", flex: "0 0 auto", filter: `drop-shadow(0 4px 12px ${selected.accent}66)` }} /> : <div aria-hidden="true" style={{ width: 72, height: 54, display: "grid", placeItems: "center", borderRadius: 8, border: `1px dashed ${selected.accent}70`, color: selected.accent, fontSize: 22 }}>✧</div>}
+                        {previewHero ? (
+                            <PreviewImage
+                                url={previewHero}
+                                alt="Widget hero art preview"
+                                fallbackLabel="Hero unavailable"
+                                style={{
+                                    width: 82,
+                                    height: 68,
+                                    objectFit: "contain",
+                                    objectPosition: "center",
+                                    flex: "0 0 auto",
+                                    filter: `drop-shadow(0 4px 12px ${selected.accent}66)`
+                                }}
+                            />
+                        ) : (
+                            <div
+                                aria-hidden="true"
+                                style={{
+                                    width: 72,
+                                    height: 54,
+                                    display: "grid",
+                                    placeItems: "center",
+                                    borderRadius: 8,
+                                    border: `1px dashed ${selected.accent}70`,
+                                    color: selected.accent,
+                                    fontSize: 22
+                                }}
+                            >
+                                ✧
+                            </div>
+                        )}
                     </div>
                 ) : (
-                    <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 11, minHeight: 66 }}>
-                        {previewHero ? <PreviewImage url={previewHero} alt="Widget hero art preview" fallbackLabel="Hero unavailable" style={{ width: 88, height: 58, objectFit: "cover", flex: "0 0 auto", borderRadius: 7, border: `1px solid ${selected.accent}68`, background: `${selected.accent}10` }} /> : <div aria-hidden="true" style={{ width: 88, height: 58, display: "grid", placeItems: "center", borderRadius: 7, border: `1px dashed ${selected.accent}70`, color: selected.accent, fontSize: 22 }}>◇</div>}
-                        <div style={{ minWidth: 0 }}><div style={{ fontSize: 18, fontWeight: 850, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#f4f6fb" }}>{title}</div><div style={{ marginTop: 5, fontSize: 10, color: "#aeb5c5" }}>PROFILE WIDGET <span style={{ color: selected.accent }}> / {template === "none" ? "CUSTOM" : template.toUpperCase()}</span></div></div>
+                    <div
+                        style={{
+                            position: "relative",
+                            zIndex: 1,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 11,
+                            minHeight: 66
+                        }}
+                    >
+                        {previewHero ? (
+                            <PreviewImage
+                                url={previewHero}
+                                alt="Widget hero art preview"
+                                fallbackLabel="Hero unavailable"
+                                style={{
+                                    width: 88,
+                                    height: 58,
+                                    objectFit: "cover",
+                                    flex: "0 0 auto",
+                                    borderRadius: 7,
+                                    border: `1px solid ${selected.accent}68`,
+                                    background: `${selected.accent}10`
+                                }}
+                            />
+                        ) : (
+                            <div
+                                aria-hidden="true"
+                                style={{
+                                    width: 88,
+                                    height: 58,
+                                    display: "grid",
+                                    placeItems: "center",
+                                    borderRadius: 7,
+                                    border: `1px dashed ${selected.accent}70`,
+                                    color: selected.accent,
+                                    fontSize: 22
+                                }}
+                            >
+                                ◇
+                            </div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                            <div
+                                style={{
+                                    fontSize: 18,
+                                    fontWeight: 850,
+                                    lineHeight: 1.1,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                    color: "#f4f6fb"
+                                }}
+                            >
+                                {title}
+                            </div>
+                            <div style={{ marginTop: 5, fontSize: 10, color: "#aeb5c5" }}>
+                                PROFILE WIDGET{" "}
+                                <span style={{ color: selected.accent }}>
+                                    {" "}
+                                    / {template === "none" ? "CUSTOM" : template.toUpperCase()}
+                                </span>
+                            </div>
+                        </div>
                     </div>
                 )}
-                <div style={{ position: "relative", zIndex: 1, borderTop: `1px solid ${selected.accent}35`, marginTop: 10, paddingTop: 9 }}>
+                <div
+                    style={{
+                        position: "relative",
+                        zIndex: 1,
+                        borderTop: `1px solid ${selected.accent}35`,
+                        marginTop: 10,
+                        paddingTop: 9
+                    }}
+                >
                     {bottomLayout === "progress" && template === "none" ? (
                         <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                            {previewHero && <PreviewImage url={previewHero} alt="" fallbackLabel="◇" style={{ width: 30, height: 30, objectFit: "cover", borderRadius: 6 }} />}
-                            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 11, fontWeight: 700, marginBottom: 6 }}>{progressLabel}<span style={{ float: "right", color: selected.accent }}>{progressPercent}%</span></div><div style={{ height: 6, borderRadius: 99, background: "rgba(255,255,255,.12)", overflow: "hidden" }}><div style={{ width: `${progressPercent}%`, height: "100%", borderRadius: 99, background: `linear-gradient(90deg, ${selected.accent}, ${selected.secondary})` }} /></div></div>
+                            {previewHero && (
+                                <PreviewImage
+                                    url={previewHero}
+                                    alt=""
+                                    fallbackLabel="◇"
+                                    style={{ width: 30, height: 30, objectFit: "cover", borderRadius: 6 }}
+                                />
+                            )}
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
+                                    {progressLabel}
+                                    <span style={{ float: "right", color: selected.accent }}>{progressPercent}%</span>
+                                </div>
+                                <div
+                                    style={{
+                                        height: 6,
+                                        borderRadius: 99,
+                                        background: "rgba(255,255,255,.12)",
+                                        overflow: "hidden"
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            width: `${progressPercent}%`,
+                                            height: "100%",
+                                            borderRadius: 99,
+                                            background: `linear-gradient(90deg, ${selected.accent}, ${selected.secondary})`
+                                        }}
+                                    />
+                                </div>
+                            </div>
                         </div>
                     ) : statRows.length ? (
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "7px 12px" }}>
-                            {statRows.slice(0, 4).map((row, index) => <div key={`${row.label}-${index}`} style={{ minWidth: 0, borderLeft: `2px solid ${selected.accent}88`, paddingLeft: 7 }}><div style={{ fontSize: 9, color: "#aeb5c5", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.label || "DETAIL"}</div><div style={{ fontSize: 11, fontWeight: 750, color: "#f1f3f8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.value}</div></div>)}
+                        <div
+                            style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                                gap: "7px 12px"
+                            }}
+                        >
+                            {statRows.slice(0, 4).map((row, index) => (
+                                <div
+                                    key={`${row.label}-${index}`}
+                                    style={{
+                                        minWidth: 0,
+                                        borderLeft: `2px solid ${selected.accent}88`,
+                                        paddingLeft: 7
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontSize: 9,
+                                            color: "#aeb5c5",
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap"
+                                        }}
+                                    >
+                                        {row.label || "DETAIL"}
+                                    </div>
+                                    <div
+                                        style={{
+                                            fontSize: 11,
+                                            fontWeight: 750,
+                                            color: "#f1f3f8",
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap"
+                                        }}
+                                    >
+                                        {row.value}
+                                    </div>
+                                </div>
+                            ))}
                         </div>
-                ) : <div style={{ fontSize: 11, color: "#aeb5c5" }}>Your stats will preview here as you fill them in.</div>}
+                    ) : (
+                        <div style={{ fontSize: 11, color: "#aeb5c5" }}>
+                            Your stats will preview here as you fill them in.
+                        </div>
+                    )}
                 </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 7, marginTop: 8 }}>
-                <div style={{ padding: "7px 9px", borderRadius: 7, border: "1px solid rgba(125,230,180,.24)", background: "rgba(35,160,100,.07)", fontSize: 10.5, lineHeight: 1.45, color: "#c5d8cc" }}><b style={{ color: "#8ee0b2" }}>Discord widget fields:</b> supported layout, title, stats, and uploaded image art. Create/Update is the separate publish step.</div>
-                <div style={{ padding: "7px 9px", borderRadius: 7, border: "1px solid rgba(180,160,255,.24)", background: "rgba(120,80,200,.08)", fontSize: 10.5, lineHeight: 1.45, color: "#d2c9ea" }}><b style={{ color: "#bea8ff" }}>Discordmaxxer skin:</b> colors, glow, outlines, motifs, and motion are applied to the real card in this client. Tournament Mode pauses both the motion and background skin scans. Publish the static-skin fallback above when vanilla viewers should see a themed hero image too.</div>
+            <div
+                style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                    gap: 7,
+                    marginTop: 8
+                }}
+            >
+                <div
+                    style={{
+                        padding: "7px 9px",
+                        borderRadius: 7,
+                        border: "1px solid rgba(125,230,180,.24)",
+                        background: "rgba(35,160,100,.07)",
+                        fontSize: 10.5,
+                        lineHeight: 1.45,
+                        color: "#c5d8cc"
+                    }}
+                >
+                    <b style={{ color: "#8ee0b2" }}>Discord widget fields:</b> supported layout, title, stats, and
+                    uploaded image art. Create/Update is the separate publish step.
+                </div>
+                <div
+                    style={{
+                        padding: "7px 9px",
+                        borderRadius: 7,
+                        border: "1px solid rgba(180,160,255,.24)",
+                        background: "rgba(120,80,200,.08)",
+                        fontSize: 10.5,
+                        lineHeight: 1.45,
+                        color: "#d2c9ea"
+                    }}
+                >
+                    <b style={{ color: "#bea8ff" }}>Discordmaxxer skin:</b> colors, glow, outlines, motifs, and motion
+                    are applied to the real card in this client. Tournament Mode pauses both the motion and background
+                    skin scans. Publish the static-skin fallback above when vanilla viewers should see a themed hero
+                    image too.
+                </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 10, paddingTop: 9, borderTop: "1px solid rgba(255,255,255,.1)" }}>
-                <button type="button" onClick={() => imageInput.current?.click()} style={{ border: `1px solid ${selected.accent}70`, background: `${selected.accent}18`, color: "#f2f3f5", borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontWeight: 700, fontSize: 11 }}>Choose image file</button>
-                <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: "none" }} onChange={event => { const file = event.currentTarget.files?.[0]; void chooseLocalImage(file); event.currentTarget.value = ""; }} />
-                {localHero?.slotKey === template ? <>
-                    <span style={{ fontSize: 10.5, color: "#c5c9d4" }}>Using {localHero.name} · saved on this PC</span>
-                    <button type="button" onClick={() => void clearLocalImage()} style={{ border: "1px solid rgba(255,255,255,.18)", background: "transparent", color: "#c5c9d4", borderRadius: 6, padding: "5px 8px", cursor: "pointer", fontSize: 10 }}>Use link/preset instead</button>
-                </> : <span style={{ fontSize: 10.5, color: "#aeb5c5" }}>PNG, JPG, WebP, or GIF · up to 8 MB · stays local until you publish.</span>}
-                {imageError && <span role="alert" style={{ width: "100%", fontSize: 10.5, color: "#ff969b" }}>{imageError}</span>}
+            <div
+                style={{
+                    display: "flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    marginTop: 10,
+                    paddingTop: 9,
+                    borderTop: "1px solid rgba(255,255,255,.1)"
+                }}
+            >
+                <button
+                    type="button"
+                    onClick={() => imageInput.current?.click()}
+                    style={{
+                        border: `1px solid ${selected.accent}70`,
+                        background: `${selected.accent}18`,
+                        color: "#f2f3f5",
+                        borderRadius: 7,
+                        padding: "7px 10px",
+                        cursor: "pointer",
+                        fontWeight: 700,
+                        fontSize: 11
+                    }}
+                >
+                    Choose image file
+                </button>
+                <input
+                    ref={imageInput}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    style={{ display: "none" }}
+                    onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        void chooseLocalImage(file);
+                        event.currentTarget.value = "";
+                    }}
+                />
+                {localHero?.slotKey === template ? (
+                    <>
+                        <span style={{ fontSize: 10.5, color: "#c5c9d4" }}>
+                            Using {localHero.name} · saved on this PC
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => void clearLocalImage()}
+                            style={{
+                                border: "1px solid rgba(255,255,255,.18)",
+                                background: "transparent",
+                                color: "#c5c9d4",
+                                borderRadius: 6,
+                                padding: "5px 8px",
+                                cursor: "pointer",
+                                fontSize: 10
+                            }}
+                        >
+                            Use link/preset instead
+                        </button>
+                    </>
+                ) : (
+                    <span style={{ fontSize: 10.5, color: "#aeb5c5" }}>
+                        PNG, JPG, WebP, or GIF · up to 8 MB · stays local until you publish.
+                    </span>
+                )}
+                {imageError && (
+                    <span role="alert" style={{ width: "100%", fontSize: 10.5, color: "#ff969b" }}>
+                        {imageError}
+                    </span>
+                )}
             </div>
 
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, paddingTop: 12, borderTop: `1px solid ${selected.accent}42` }}>
+            <div
+                style={{
+                    display: "flex",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    marginTop: 12,
+                    paddingTop: 12,
+                    borderTop: `1px solid ${selected.accent}42`
+                }}
+            >
                 {existingWidget ? (
                     <>
                         <Button
                             disabled={actionBusy}
                             color={Button.Colors.BRAND}
-                            onClick={() => runAction(async () => {
-                                await republishSelectedWidgetStyle(template);
-                                toast(`Applied ${selected.name} skin to ${SLOT_LABEL[template] ?? template} widget!`, Toasts.Type.SUCCESS, 4000);
-                            })}
+                            onClick={() =>
+                                runAction(async () => {
+                                    await republishSelectedWidgetStyle(template);
+                                    toast(
+                                        `Applied ${selected.name} skin to ${SLOT_LABEL[template] ?? template} widget!`,
+                                        Toasts.Type.SUCCESS,
+                                        4000
+                                    );
+                                })
+                            }
                         >
                             {actionBusy ? "Applying skin…" : "Apply skin to existing widget"}
                         </Button>
                         <Button
                             disabled={actionBusy}
-                            onClick={() => runAction(async () => {
-                                await deployWidget();
-                            })}
+                            onClick={() =>
+                                runAction(async () => {
+                                    await deployWidget();
+                                })
+                            }
                         >
                             Update widget content
                         </Button>
@@ -7954,9 +10165,11 @@ function WidgetStylePicker() {
                             <Button
                                 disabled={actionBusy}
                                 color={Button.Colors.BRAND}
-                                onClick={() => runAction(async () => {
-                                    await refreshGameSlot(template, true);
-                                })}
+                                onClick={() =>
+                                    runAction(async () => {
+                                        await refreshGameSlot(template, true);
+                                    })
+                                }
                             >
                                 Refresh widget stats
                             </Button>
@@ -7966,9 +10179,11 @@ function WidgetStylePicker() {
                     <Button
                         disabled={actionBusy}
                         color={Button.Colors.BRAND}
-                        onClick={() => runAction(async () => {
-                            await deployWidget();
-                        })}
+                        onClick={() =>
+                            runAction(async () => {
+                                await deployWidget();
+                            })
+                        }
                     >
                         {actionBusy ? "Creating widget…" : "Create my widget"}
                     </Button>
@@ -7979,13 +10194,24 @@ function WidgetStylePicker() {
                         color={Button.Colors.PRIMARY}
                         onClick={() => runAction(publishVanillaFallback)}
                     >
-                        {vanillaBusy ? "Publishing static skin…" : slot.vanillaSkinAssetKey ? "Republish static skin for vanilla Discord" : "Publish static skin for vanilla Discord"}
+                        {vanillaBusy
+                            ? "Publishing static skin…"
+                            : slot.vanillaSkinAssetKey
+                              ? "Republish static skin for vanilla Discord"
+                              : "Publish static skin for vanilla Discord"}
                     </Button>
                 )}
             </div>
 
             <div style={{ marginTop: 8, fontSize: 10.5, lineHeight: 1.4, color: "#aeb5c5" }}>
-                The selected image is uploaded to your Discord widget app only when you press Create/Update. Local files do not travel in Copy this widget codes. GIF upload is accepted, but animation in Discord and visibility to vanilla viewers still need a real recipient test. {tournamentPaused ? "Tournament Mode is pausing this skin's motion." : selected.motion === "none" ? "This preset has a still design." : "Tournament Mode pauses this skin's motion."}
+                The selected image is uploaded to your Discord widget app only when you press Create/Update. Local files
+                do not travel in Copy this widget codes. GIF upload is accepted, but animation in Discord and visibility
+                to vanilla viewers still need a real recipient test.{" "}
+                {tournamentPaused
+                    ? "Tournament Mode is pausing this skin's motion."
+                    : selected.motion === "none"
+                      ? "This preset has a still design."
+                      : "Tournament Mode pauses this skin's motion."}
             </div>
         </div>
     );
@@ -7997,8 +10223,15 @@ function WidgetEditor() {
     const [showPrivateCredentials, setShowPrivateCredentials] = React.useState(false);
     const [, force] = React.useState(0);
     const live = settings.use([
-        "appIconUrl", "heroImageUrl", "gameTemplate", "valHeroPreset", "fnHeroPreset",
-        "valRiotId", "valApiKey", "fnIgn", "fnApiKey"
+        "appIconUrl",
+        "heroImageUrl",
+        "gameTemplate",
+        "valHeroPreset",
+        "fnHeroPreset",
+        "valRiotId",
+        "valApiKey",
+        "fnIgn",
+        "fnApiKey"
     ]);
     const slotKey = String(live.gameTemplate ?? "none") || "none";
     const id = getSlot(slotKey);
@@ -8010,7 +10243,10 @@ function WidgetEditor() {
         // cannot make the renderer compete with the settings mount.
         widgetSkinEditorMounts++;
         widgetApplicationCacheEpoch++;
-        if (widgetSkinTimer !== null) { clearTimeout(widgetSkinTimer); widgetSkinTimer = null; }
+        if (widgetSkinTimer !== null) {
+            clearTimeout(widgetSkinTimer);
+            widgetSkinTimer = null;
+        }
         cancelWidgetSkinIdle();
         return () => {
             widgetSkinEditorMounts = Math.max(0, widgetSkinEditorMounts - 1);
@@ -8030,17 +10266,21 @@ function WidgetEditor() {
         void (async () => {
             await ensureSlots();
             await refreshAttachedWidgetStyles(true);
-            const store = (typeof settings !== "undefined" && settings?.store) ? (settings.store as any) : safeStore();
+            const store = typeof settings !== "undefined" && settings?.store ? (settings.store as any) : safeStore();
             const current = getSlot(slotKey);
             // A fresh install often opens on Custom even though the account has
             // a Valorant/Fortnite card. Make the recovered card the editor
             // target so the user does not have to guess which picker restores
             // the remote fields.
             if (!SNOWFLAKE.test(current.appId)) {
-                const recoveredTarget = ["valorant", "fortnite", "none"].find(key => SNOWFLAKE.test(getSlot(key).appId));
+                const recoveredTarget = ["valorant", "fortnite", "none"].find(key =>
+                    SNOWFLAKE.test(getSlot(key).appId)
+                );
                 if (active && recoveredTarget && recoveredTarget !== slotKey) {
                     store.gameTemplate = recoveredTarget;
-                    setRecoveryNote(`Found your existing ${SLOT_LABEL[recoveredTarget] ?? recoveredTarget} widget — opening its recovered editor.`);
+                    setRecoveryNote(
+                        `Found your existing ${SLOT_LABEL[recoveredTarget] ?? recoveredTarget} widget — opening its recovered editor.`
+                    );
                     force(x => x + 1);
                     return;
                 }
@@ -8049,24 +10289,34 @@ function WidgetEditor() {
             if (snapshot) {
                 applyPublishedWidgetSnapshot(slotKey, snapshot);
                 if (active) {
-                    const credentialHint = slotKey === "valorant" || slotKey === "fortnite"
-                        ? " Private game credentials remain local and are only needed for live stat refresh/update."
-                        : "";
-                    setRecoveryNote(`Published ${SLOT_LABEL[slotKey] ?? slotKey} content recovered from Discord.${credentialHint}`);
+                    const credentialHint =
+                        slotKey === "valorant" || slotKey === "fortnite"
+                            ? " Private game credentials remain local and are only needed for live stat refresh/update."
+                            : "";
+                    setRecoveryNote(
+                        `Published ${SLOT_LABEL[slotKey] ?? slotKey} content recovered from Discord.${credentialHint}`
+                    );
                 }
             }
             if (!active) return;
             const recovered = getSlot(slotKey);
             if (SNOWFLAKE.test(recovered.appId)) {
-                if (recovered.heroImageUrl && recovered.heroImageUrl !== store.heroImageUrl) store.heroImageUrl = recovered.heroImageUrl;
-                if (recovered.appIconUrl && recovered.appIconUrl !== store.appIconUrl) store.appIconUrl = recovered.appIconUrl;
+                if (recovered.heroImageUrl && recovered.heroImageUrl !== store.heroImageUrl)
+                    store.heroImageUrl = recovered.heroImageUrl;
+                if (recovered.appIconUrl && recovered.appIconUrl !== store.appIconUrl)
+                    store.appIconUrl = recovered.appIconUrl;
             }
             force(x => x + 1);
         })().catch(error => {
             console.warn("[DMWidget] widget editor recovery failed:", error);
-            if (active) setRecoveryNote("Discord kept the widget attached, but its published fields could not be read right now. Try Refresh after the client reconnects.");
+            if (active)
+                setRecoveryNote(
+                    "Discord kept the widget attached, but its published fields could not be read right now. Try Refresh after the client reconnects."
+                );
         });
-        return () => { active = false; };
+        return () => {
+            active = false;
+        };
     }, [slotKey]);
     React.useEffect(() => {
         // A recovered widget starts in skin-only mode. A new game widget starts
@@ -8074,11 +10324,12 @@ function WidgetEditor() {
         setShowPrivateCredentials(!created);
     }, [slotKey, created]);
     const privateCredentialsMissing = created && privateCredentialsMissingForSlot(slotKey);
-    const privateCredentialLabel = slotKey === "valorant"
-        ? "Riot ID (Name#Tag)"
-        : slotKey === "fortnite"
-            ? "Epic display name"
-            : "private game credentials";
+    const privateCredentialLabel =
+        slotKey === "valorant"
+            ? "Riot ID (Name#Tag)"
+            : slotKey === "fortnite"
+              ? "Epic display name"
+              : "private game credentials";
     const previewHero = heroUrlFor(slotKey, id);
     const selectedFortniteHero = String(live.fnHeroPreset ?? "auto");
     const fortniteHeroChoices = [
@@ -8096,11 +10347,19 @@ function WidgetEditor() {
         force(value => value + 1);
     };
     const credentialInputStyle: React.CSSProperties = {
-        width: "100%", boxSizing: "border-box", border: "1px solid var(--background-modifier-accent)",
-        borderRadius: 6, background: "var(--background-secondary)", color: "var(--text-normal)", padding: "7px 9px", fontSize: 13
+        width: "100%",
+        boxSizing: "border-box",
+        border: "1px solid var(--background-modifier-accent)",
+        borderRadius: 6,
+        background: "var(--background-secondary)",
+        color: "var(--text-normal)",
+        padding: "7px 9px",
+        fontSize: 13
     };
     // Summary of every deployed widget (so multi-widget is legible).
-    const allSlots = Object.entries(slots.get()).filter(([, v]) => SNOWFLAKE.test(v.appId)).map(([k]) => SLOT_LABEL[k] ?? k);
+    const allSlots = Object.entries(slots.get())
+        .filter(([, v]) => SNOWFLAKE.test(v.appId))
+        .map(([k]) => SLOT_LABEL[k] ?? k);
 
     const run = async (fn: () => Promise<void>) => {
         setBusy(true);
@@ -8108,43 +10367,101 @@ function WidgetEditor() {
             await fn();
         } catch (error) {
             console.warn("[DMWidget] editor action failed safely:", error);
-            setLastResult("DMWidget could not complete that action. Your existing widget was left unchanged where possible; try again after the client finishes loading.", "failure");
-            toast("DMWidget action failed safely. Your existing widget was left unchanged where possible.", Toasts.Type.FAILURE, 8000);
+            setLastResult(
+                "DMWidget could not complete that action. Your existing widget was left unchanged where possible; try again after the client finishes loading.",
+                "failure"
+            );
+            toast(
+                "DMWidget action failed safely. Your existing widget was left unchanged where possible.",
+                Toasts.Type.FAILURE,
+                8000
+            );
         } finally {
             setBusy(false);
             force(x => x + 1);
         }
     };
-    const resultAccent = lastResultKind === "failure" ? "#f23f43" : lastResultKind === "success" ? "#23a55a" : "#00b0f4";
+    const resultAccent =
+        lastResultKind === "failure" ? "#f23f43" : lastResultKind === "success" ? "#23a55a" : "#00b0f4";
 
     return (
         <div style={{ padding: "12px 0", display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ border: "1px solid var(--status-warning, #e6a817)", borderRadius: 8, padding: "10px 12px", fontSize: 13, lineHeight: 1.45, color: "var(--text-normal)" }}>
-                <b>⚠ Experimental — Discord profile widgets are pre-release.</b> This creates a Discord application <i>you own</i>,
-                uploads your image to it, and pins a widget to your profile board. The public "claim" step resets a bot token, so
-                <b> your account needs 2FA enabled</b> (Discord requires it) and you'll enter your 2FA code once. Whether other people
-                see it depends on Discord having enabled widgets for <i>their</i> account. Never name your app after a real brand.
+            <div
+                style={{
+                    border: "1px solid var(--status-warning, #e6a817)",
+                    borderRadius: 8,
+                    padding: "10px 12px",
+                    fontSize: 13,
+                    lineHeight: 1.45,
+                    color: "var(--text-normal)"
+                }}
+            >
+                <b>⚠ Experimental — Discord profile widgets are pre-release.</b> This creates a Discord application{" "}
+                <i>you own</i>, uploads your image to it, and pins a widget to your profile board. The public "claim"
+                step resets a bot token, so
+                <b> your account needs 2FA enabled</b> (Discord requires it) and you'll enter your 2FA code once.
+                Whether other people see it depends on Discord having enabled widgets for <i>their</i> account. Never
+                name your app after a real brand.
             </div>
 
             <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
                 Editing the <b style={{ color: "var(--text-normal)" }}>{SLOT_LABEL[slotKey] ?? slotKey}</b> widget:{" "}
-                {created ? <b style={{ color: "var(--text-positive, #23a55a)" }}>existing widget recovered ✓</b> : "not linked to this Discord account yet"}
-                {created && <span> — app id <code>{id.appId}</code></span>}
-                {allSlots.length > 0 && <div style={{ marginTop: 3 }}>On your board: {allSlots.join(" · ")} — switch the <i>Game template</i> above to add/edit another.</div>}
-                {created && <div style={{ marginTop: 3 }}>Live skin/layout effects are Discordmaxxer-only. Apply skin syncs a small marker to this owned widget app so your other Discordmaxxer installs can recover it; the native published card stays unchanged unless you explicitly publish the static-skin fallback from the gallery.</div>}
+                {created ? (
+                    <b style={{ color: "var(--text-positive, #23a55a)" }}>existing widget recovered ✓</b>
+                ) : (
+                    "not linked to this Discord account yet"
+                )}
+                {created && (
+                    <span>
+                        {" "}
+                        — app id <code>{id.appId}</code>
+                    </span>
+                )}
+                {allSlots.length > 0 && (
+                    <div style={{ marginTop: 3 }}>
+                        On your board: {allSlots.join(" · ")} — switch the <i>Game template</i> above to add/edit
+                        another.
+                    </div>
+                )}
+                {created && (
+                    <div style={{ marginTop: 3 }}>
+                        Live skin/layout effects are Discordmaxxer-only. Apply skin syncs a small marker to this owned
+                        widget app so your other Discordmaxxer installs can recover it; the native published card stays
+                        unchanged unless you explicitly publish the static-skin fallback from the gallery.
+                    </div>
+                )}
             </div>
 
             {recoveryNote && (
-                <div style={{ border: "1px solid var(--status-positive, #23a55a)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, lineHeight: 1.45, color: "var(--text-muted)" }}>
+                <div
+                    style={{
+                        border: "1px solid var(--status-positive, #23a55a)",
+                        borderRadius: 8,
+                        padding: "8px 12px",
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        color: "var(--text-muted)"
+                    }}
+                >
                     <b style={{ color: "var(--text-positive, #23a55a)" }}>✓ Published widget recovery</b> {recoveryNote}
                 </div>
             )}
 
             {privateCredentialsMissing && (
-                <div style={{ border: "1px solid var(--status-warning, #e6a817)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, lineHeight: 1.45, color: "var(--text-muted)" }}>
-                    <b style={{ color: "var(--text-normal)" }}>This widget was recovered from your profile.</b> Discord stores the published card,
-                    not your private {privateCredentialLabel}, so those fields cannot be reconstructed after a reinstall or account switch.
-                    You do not need to re-enter them just to apply a skin in Discordmaxxer. Re-enter them only for live stat refreshes or a remote card-content update.
+                <div
+                    style={{
+                        border: "1px solid var(--status-warning, #e6a817)",
+                        borderRadius: 8,
+                        padding: "8px 12px",
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        color: "var(--text-muted)"
+                    }}
+                >
+                    <b style={{ color: "var(--text-normal)" }}>This widget was recovered from your profile.</b> Discord
+                    stores the published card, not your private {privateCredentialLabel}, so those fields cannot be
+                    reconstructed after a reinstall or account switch. You do not need to re-enter them just to apply a
+                    skin in Discordmaxxer. Re-enter them only for live stat refreshes or a remote card-content update.
                 </div>
             )}
 
@@ -8156,15 +10473,46 @@ function WidgetEditor() {
             )}
 
             {slotKey === "fortnite" && (
-                <div style={{ border: "1px solid var(--background-modifier-accent)", borderRadius: 9, padding: "10px 12px", background: "var(--background-secondary-alt, rgba(0,0,0,.12))" }}>
-                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <div
+                    style={{
+                        border: "1px solid var(--background-modifier-accent)",
+                        borderRadius: 9,
+                        padding: "10px 12px",
+                        background: "var(--background-secondary-alt, rgba(0,0,0,.12))"
+                    }}
+                >
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "baseline",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            flexWrap: "wrap"
+                        }}
+                    >
                         <div>
                             <b style={{ color: "var(--text-normal)", fontSize: 13 }}>Preview Fortnite heroes</b>
-                            <div style={{ marginTop: 3, color: "var(--text-muted)", fontSize: 11.5, lineHeight: 1.4 }}>See the cutout first, then click one to select it. Your choice stays local until you press Create/Update.</div>
+                            <div style={{ marginTop: 3, color: "var(--text-muted)", fontSize: 11.5, lineHeight: 1.4 }}>
+                                See the cutout first, then click one to select it. Your choice stays local until you
+                                press Create/Update.
+                            </div>
                         </div>
-                        <span style={{ color: "var(--text-muted)", fontSize: 11 }}>Selected: {fortniteHeroChoices.find(choice => choice.value === selectedFortniteHero)?.label ?? "Automatic"}</span>
+                        <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
+                            Selected:{" "}
+                            {fortniteHeroChoices.find(choice => choice.value === selectedFortniteHero)?.label ??
+                                "Automatic"}
+                        </span>
                     </div>
-                    <div role="group" aria-label="Choose Fortnite hero preset" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(108px, 1fr))", gap: 8, marginTop: 10 }}>
+                    <div
+                        role="group"
+                        aria-label="Choose Fortnite hero preset"
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(108px, 1fr))",
+                            gap: 8,
+                            marginTop: 10
+                        }}
+                    >
                         {fortniteHeroChoices.map(choice => {
                             const isSelected = choice.value === selectedFortniteHero;
                             return (
@@ -8176,114 +10524,382 @@ function WidgetEditor() {
                                     title={`Use ${choice.label}`}
                                     onClick={() => selectFortniteHero(choice.value)}
                                     style={{
-                                        minWidth: 0, padding: 6, display: "flex", flexDirection: "column", gap: 5, textAlign: "left",
-                                        borderRadius: 8, border: `1px solid ${isSelected ? "#5865f2" : "var(--background-modifier-accent)"}`,
+                                        minWidth: 0,
+                                        padding: 6,
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: 5,
+                                        textAlign: "left",
+                                        borderRadius: 8,
+                                        border: `1px solid ${isSelected ? "#5865f2" : "var(--background-modifier-accent)"}`,
                                         background: isSelected ? "rgba(88,101,242,.18)" : "rgba(255,255,255,.035)",
-                                        color: "var(--text-normal)", cursor: "pointer", boxShadow: isSelected ? "0 0 0 1px rgba(88,101,242,.28)" : "none"
+                                        color: "var(--text-normal)",
+                                        cursor: "pointer",
+                                        boxShadow: isSelected ? "0 0 0 1px rgba(88,101,242,.28)" : "none"
                                     }}
                                 >
-                                    <span style={{ height: 86, display: "grid", placeItems: "center", overflow: "hidden", borderRadius: 6, background: "linear-gradient(145deg, rgba(88,101,242,.18), rgba(0,0,0,.2))" }}>
-                                        {choice.url ? <PreviewImage url={choice.url} alt="" fallbackLabel="Preview unavailable" style={{ width: "100%", height: "100%", objectFit: "contain", objectPosition: "center", filter: "drop-shadow(0 4px 8px rgba(0,0,0,.42))" }} /> : <span style={{ color: "var(--text-muted)", fontSize: 20 }} aria-hidden="true">◇</span>}
+                                    <span
+                                        style={{
+                                            height: 86,
+                                            display: "grid",
+                                            placeItems: "center",
+                                            overflow: "hidden",
+                                            borderRadius: 6,
+                                            background: "linear-gradient(145deg, rgba(88,101,242,.18), rgba(0,0,0,.2))"
+                                        }}
+                                    >
+                                        {choice.url ? (
+                                            <PreviewImage
+                                                url={choice.url}
+                                                alt=""
+                                                fallbackLabel="Preview unavailable"
+                                                style={{
+                                                    width: "100%",
+                                                    height: "100%",
+                                                    objectFit: "contain",
+                                                    objectPosition: "center",
+                                                    filter: "drop-shadow(0 4px 8px rgba(0,0,0,.42))"
+                                                }}
+                                            />
+                                        ) : (
+                                            <span
+                                                style={{ color: "var(--text-muted)", fontSize: 20 }}
+                                                aria-hidden="true"
+                                            >
+                                                ◇
+                                            </span>
+                                        )}
                                     </span>
-                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11, fontWeight: 700 }}>{isSelected ? "✓ " : ""}{choice.label}</span>
-                                    <span style={{ color: "var(--text-muted)", fontSize: 9.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{choice.note}</span>
+                                    <span
+                                        style={{
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap",
+                                            fontSize: 11,
+                                            fontWeight: 700
+                                        }}
+                                    >
+                                        {isSelected ? "✓ " : ""}
+                                        {choice.label}
+                                    </span>
+                                    <span
+                                        style={{
+                                            color: "var(--text-muted)",
+                                            fontSize: 9.5,
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap"
+                                        }}
+                                    >
+                                        {choice.note}
+                                    </span>
                                 </button>
                             );
                         })}
                     </div>
-                    <div style={{ marginTop: 8, color: "var(--text-muted)", fontSize: 10.5, lineHeight: 1.4 }}>Automatic keeps this account's remembered/default hero. Custom URL uses the direct image link field above; neither option changes the published widget until you explicitly update it.</div>
+                    <div style={{ marginTop: 8, color: "var(--text-muted)", fontSize: 10.5, lineHeight: 1.4 }}>
+                        Automatic keeps this account's remembered/default hero. Custom URL uses the direct image link
+                        field above; neither option changes the published widget until you explicitly update it.
+                    </div>
                 </div>
             )}
 
             {lastResult && (
-                <div role="status" aria-live="polite" style={{ border: `1px solid ${resultAccent}`, borderLeft: `4px solid ${resultAccent}`, borderRadius: 8, padding: "9px 11px", background: "var(--background-secondary-alt, #2b2d31)", color: "var(--text-normal, #f2f3f5)", fontSize: 13, fontWeight: 600, lineHeight: 1.45, wordBreak: "break-word", boxShadow: `0 0 0 1px ${resultAccent}22` }}>
+                <div
+                    role="status"
+                    aria-live="polite"
+                    style={{
+                        border: `1px solid ${resultAccent}`,
+                        borderLeft: `4px solid ${resultAccent}`,
+                        borderRadius: 8,
+                        padding: "9px 11px",
+                        background: "var(--background-secondary-alt, #2b2d31)",
+                        color: "var(--text-normal, #f2f3f5)",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        lineHeight: 1.45,
+                        wordBreak: "break-word",
+                        boxShadow: `0 0 0 1px ${resultAccent}22`
+                    }}
+                >
                     {lastResult}
                 </div>
             )}
 
             {live.gameTemplate === "fortnite" && (
-                <div style={{ border: "1px solid var(--background-modifier-accent)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, lineHeight: 1.5, color: "var(--text-muted)" }}>
-                    <b style={{ color: "var(--text-normal)" }}>🎮 Fortnite live stats</b> — Wins / K-D / Kills / Win-Rate auto-refresh from your public
-                    career stats (set your Epic career stats <b>public</b> and enter the exact Epic display name). The normal path uses the Discordmaxxer stats service; no personal key is required.
-                    Unreal rank + earnings are the two you fill in.
-                    Auto-updates on launch and every 30 min while open.
+                <div
+                    style={{
+                        border: "1px solid var(--background-modifier-accent)",
+                        borderRadius: 8,
+                        padding: "8px 12px",
+                        fontSize: 12.5,
+                        lineHeight: 1.5,
+                        color: "var(--text-muted)"
+                    }}
+                >
+                    <b style={{ color: "var(--text-normal)" }}>🎮 Fortnite live stats</b> — Wins / K-D / Kills /
+                    Win-Rate auto-refresh from your public career stats (set your Epic career stats <b>public</b> and
+                    enter the exact Epic display name). The normal path uses the Discordmaxxer stats service; no
+                    personal key is required. Unreal rank + earnings are the two you fill in. Auto-updates on launch and
+                    every 30 min while open.
                 </div>
             )}
             {live.gameTemplate === "valorant" && (
-                <div style={{ border: "1px solid var(--background-modifier-accent)", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, lineHeight: 1.5, color: "var(--text-muted)" }}>
-                    <b style={{ color: "var(--text-normal)" }}>🎯 Valorant live stats</b> — Rank / RR / Peak / Main Agent / Recent Win-Rate / K-D, all
-                    auto-pulled from your Riot ID through the Discordmaxxer stats service. A personal key is only an advanced fallback. Auto-updates on launch and every 30 min while open.
+                <div
+                    style={{
+                        border: "1px solid var(--background-modifier-accent)",
+                        borderRadius: 8,
+                        padding: "8px 12px",
+                        fontSize: 12.5,
+                        lineHeight: 1.5,
+                        color: "var(--text-muted)"
+                    }}
+                >
+                    <b style={{ color: "var(--text-normal)" }}>🎯 Valorant live stats</b> — Rank / RR / Peak / Main
+                    Agent / Recent Win-Rate / K-D, all auto-pulled from your Riot ID through the Discordmaxxer stats
+                    service. A personal key is only an advanced fallback. Auto-updates on launch and every 30 min while
+                    open.
                 </div>
             )}
 
             {isGameWidget && (
-                <div style={{ border: "1px solid var(--background-modifier-accent)", borderRadius: 8, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+                <div
+                    style={{
+                        border: "1px solid var(--background-modifier-accent)",
+                        borderRadius: 8,
+                        padding: "10px 12px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8
+                    }}
+                >
                     <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--text-muted)" }}>
-                        <b style={{ color: "var(--text-normal)" }}>{slotKey === "valorant" ? "Valorant live-stat settings" : "Fortnite live-stat settings"}</b> — the player identity is needed to fetch live stats and auto-update your card. The normal path does not require a personal provider key; an optional key is only a fallback on this PC. Auto-refresh runs every 30 minutes.
+                        <b style={{ color: "var(--text-normal)" }}>
+                            {slotKey === "valorant" ? "Valorant live-stat settings" : "Fortnite live-stat settings"}
+                        </b>{" "}
+                        — the player identity is needed to fetch live stats and auto-update your card. The normal path
+                        does not require a personal provider key; an optional key is only a fallback on this PC.
+                        Auto-refresh runs every 30 minutes.
                     </div>
-                    {slotKey === "valorant" ? <>
-                        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--text-muted)" }}>
-                            Riot ID (Name#Tag)
-                            <input aria-label="Riot ID Name Tag" value={String(live.valRiotId ?? "")} placeholder={autoDetectConnectedIdentity("riotgames") || "Diggy#NA1"} style={credentialInputStyle} onChange={event => { setSetting("valRiotId", event.currentTarget.value); force(value => value + 1); }} />
-                            <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.85 }}>Auto-detects from your connected Discord Riot account if left blank.</span>
-                        </label>
-                        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--text-muted)" }}>
-                            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                <span>HenrikDev API key</span>
-                                <a href="https://api.henrikdev.xyz/dashboard/" target="_blank" rel="noreferrer noopener" style={{ color: "var(--text-link)", fontSize: 11, textDecoration: "underline" }}>
-                                    Get key at api.henrikdev.xyz ↗
-                                </a>
-                            </span>
-                            <input aria-label="HenrikDev API key optional fallback" type="password" autoComplete="off" value={String(live.valApiKey ?? "")} placeholder="Optional personal key for fallback" style={credentialInputStyle} onChange={event => { setSetting("valApiKey", event.currentTarget.value); force(value => value + 1); }} />
-                            <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.85 }}>The normal path uses the Discordmaxxer stats service. This optional personal key is used only if that service is unavailable.</span>
-                        </label>
-                    </> : <>
-                        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--text-muted)" }}>
-                            Epic display name
-                            <input aria-label="Epic display name" value={String(live.fnIgn ?? "")} placeholder="Your exact Epic username" style={credentialInputStyle} onChange={event => { setSetting("fnIgn", event.currentTarget.value); force(value => value + 1); }} />
-                        </label>
-                        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--text-muted)" }}>
-                            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                <span>Fortnite API key (optional override)</span>
-                                <a href="https://dash.fortnite-api.com" target="_blank" rel="noreferrer noopener" style={{ color: "var(--text-link)", fontSize: 11, textDecoration: "underline" }}>
-                                    Get free key at dash.fortnite-api.com ↗
-                                </a>
-                            </span>
-                            <input aria-label="Fortnite API key optional fallback" type="password" autoComplete="off" value={String(live.fnApiKey ?? "")} placeholder="Optional personal key for fallback" style={credentialInputStyle} onChange={event => { setSetting("fnApiKey", event.currentTarget.value); force(value => value + 1); }} />
-                            <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.85 }}>The normal path uses the Discordmaxxer stats service. This optional personal key is used only if that service is unavailable.</span>
-                        </label>
-                    </>}
+                    {slotKey === "valorant" ? (
+                        <>
+                            <label
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 4,
+                                    fontSize: 12,
+                                    color: "var(--text-muted)"
+                                }}
+                            >
+                                Riot ID (Name#Tag)
+                                <input
+                                    aria-label="Riot ID Name Tag"
+                                    value={String(live.valRiotId ?? "")}
+                                    placeholder={autoDetectConnectedIdentity("riotgames") || "Diggy#NA1"}
+                                    style={credentialInputStyle}
+                                    onChange={event => {
+                                        setSetting("valRiotId", event.currentTarget.value);
+                                        force(value => value + 1);
+                                    }}
+                                />
+                                <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.85 }}>
+                                    Auto-detects from your connected Discord Riot account if left blank.
+                                </span>
+                            </label>
+                            <label
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 4,
+                                    fontSize: 12,
+                                    color: "var(--text-muted)"
+                                }}
+                            >
+                                <span
+                                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                                >
+                                    <span>HenrikDev API key</span>
+                                    <a
+                                        href="https://api.henrikdev.xyz/dashboard/"
+                                        target="_blank"
+                                        rel="noreferrer noopener"
+                                        style={{ color: "var(--text-link)", fontSize: 11, textDecoration: "underline" }}
+                                    >
+                                        Get key at api.henrikdev.xyz ↗
+                                    </a>
+                                </span>
+                                <input
+                                    aria-label="HenrikDev API key optional fallback"
+                                    type="password"
+                                    autoComplete="off"
+                                    value={String(live.valApiKey ?? "")}
+                                    placeholder="Optional personal key for fallback"
+                                    style={credentialInputStyle}
+                                    onChange={event => {
+                                        setSetting("valApiKey", event.currentTarget.value);
+                                        force(value => value + 1);
+                                    }}
+                                />
+                                <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.85 }}>
+                                    The normal path uses the Discordmaxxer stats service. This optional personal key is
+                                    used only if that service is unavailable.
+                                </span>
+                            </label>
+                        </>
+                    ) : (
+                        <>
+                            <label
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 4,
+                                    fontSize: 12,
+                                    color: "var(--text-muted)"
+                                }}
+                            >
+                                Epic display name
+                                <input
+                                    aria-label="Epic display name"
+                                    value={String(live.fnIgn ?? "")}
+                                    placeholder="Your exact Epic username"
+                                    style={credentialInputStyle}
+                                    onChange={event => {
+                                        setSetting("fnIgn", event.currentTarget.value);
+                                        force(value => value + 1);
+                                    }}
+                                />
+                            </label>
+                            <label
+                                style={{
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 4,
+                                    fontSize: 12,
+                                    color: "var(--text-muted)"
+                                }}
+                            >
+                                <span
+                                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                                >
+                                    <span>Fortnite API key (optional override)</span>
+                                    <a
+                                        href="https://dash.fortnite-api.com"
+                                        target="_blank"
+                                        rel="noreferrer noopener"
+                                        style={{ color: "var(--text-link)", fontSize: 11, textDecoration: "underline" }}
+                                    >
+                                        Get free key at dash.fortnite-api.com ↗
+                                    </a>
+                                </span>
+                                <input
+                                    aria-label="Fortnite API key optional fallback"
+                                    type="password"
+                                    autoComplete="off"
+                                    value={String(live.fnApiKey ?? "")}
+                                    placeholder="Optional personal key for fallback"
+                                    style={credentialInputStyle}
+                                    onChange={event => {
+                                        setSetting("fnApiKey", event.currentTarget.value);
+                                        force(value => value + 1);
+                                    }}
+                                />
+                                <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.85 }}>
+                                    The normal path uses the Discordmaxxer stats service. This optional personal key is
+                                    used only if that service is unavailable.
+                                </span>
+                            </label>
+                        </>
+                    )}
                 </div>
             )}
 
             {created && (
-                <div style={{ border: "1px solid var(--background-modifier-accent)", borderRadius: 9, padding: "10px 12px", background: "var(--background-secondary-alt, rgba(0,0,0,.12))", display: "flex", flexDirection: "column", gap: 8 }}>
-                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <div
+                    style={{
+                        border: "1px solid var(--background-modifier-accent)",
+                        borderRadius: 9,
+                        padding: "10px 12px",
+                        background: "var(--background-secondary-alt, rgba(0,0,0,.12))",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8
+                    }}
+                >
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "baseline",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            flexWrap: "wrap"
+                        }}
+                    >
                         <div>
                             <b style={{ color: "var(--text-normal)", fontSize: 13 }}>✦ Select Widget Skin</b>
                             <div style={{ marginTop: 2, color: "var(--text-muted)", fontSize: 11.5 }}>
-                                Pick a skin below, then click &ldquo;Apply skin to existing widget&rdquo; to sync it to your profile.
+                                Pick a skin below, then click &ldquo;Apply skin to existing widget&rdquo; to sync it to
+                                your profile.
                             </div>
                         </div>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: (WIDGET_STYLE_PRESETS.find(p => p.id === (id.widgetStyle || safeStore().widgetStyle)) ?? WIDGET_STYLE_PRESETS[0]).accent }}>
-                            Active: {(WIDGET_STYLE_PRESETS.find(p => p.id === (id.widgetStyle || safeStore().widgetStyle)) ?? WIDGET_STYLE_PRESETS[0]).name}
+                        <span
+                            style={{
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                color: (
+                                    WIDGET_STYLE_PRESETS.find(
+                                        p => p.id === (id.widgetStyle || safeStore().widgetStyle)
+                                    ) ?? WIDGET_STYLE_PRESETS[0]
+                                ).accent
+                            }}
+                        >
+                            Active:{" "}
+                            {
+                                (
+                                    WIDGET_STYLE_PRESETS.find(
+                                        p => p.id === (id.widgetStyle || safeStore().widgetStyle)
+                                    ) ?? WIDGET_STYLE_PRESETS[0]
+                                ).name
+                            }
                         </span>
                     </div>
-                    <div role="group" aria-label="Select widget skin" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 6, marginTop: 4 }}>
+                    <div
+                        role="group"
+                        aria-label="Select widget skin"
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                            gap: 6,
+                            marginTop: 4
+                        }}
+                    >
                         {WIDGET_STYLE_PRESETS.map(preset => {
-                            const isSelected = preset.id === (id.widgetStyle || safeStore().widgetStyle || "neonCircuit");
+                            const isSelected =
+                                preset.id === (id.widgetStyle || safeStore().widgetStyle || "neonCircuit");
                             return (
                                 <button
                                     key={preset.id}
                                     type="button"
                                     onClick={() => {
                                         const current = getSlot(slotKey);
-                                        const nextTop = current.topLayout || (safeStore().topLayout === "hero" ? "hero" : preset.topLayout);
+                                        const nextTop =
+                                            current.topLayout ||
+                                            (safeStore().topLayout === "hero" ? "hero" : preset.topLayout);
                                         const nextBottom = current.bottomLayout || preset.bottomLayout;
-                                        const next = { ...current, widgetStyle: preset.id, widgetStyleSource: "local" as const, widgetStyleUpdatedAt: Date.now(), topLayout: nextTop, bottomLayout: nextBottom };
+                                        const next = {
+                                            ...current,
+                                            widgetStyle: preset.id,
+                                            widgetStyleSource: "local" as const,
+                                            widgetStyleUpdatedAt: Date.now(),
+                                            topLayout: nextTop,
+                                            bottomLayout: nextBottom
+                                        };
                                         setSlot(slotKey, next);
                                         setSetting("widgetStyle", preset.id);
-                                        updateAttachedWidgetStylesForSlot(slotKey, presetWithLayouts(preset, nextTop, nextBottom));
+                                        updateAttachedWidgetStylesForSlot(
+                                            slotKey,
+                                            presetWithLayouts(preset, nextTop, nextBottom)
+                                        );
                                         scanWidgetSkinCards();
                                         scheduleWidgetSkinScan();
                                         force(x => x + 1);
@@ -8301,8 +10917,25 @@ function WidgetEditor() {
                                     }}
                                 >
                                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                        <span style={{ width: 10, height: 10, borderRadius: "50%", background: preset.accent, display: "inline-block", boxShadow: isSelected ? `0 0 6px ${preset.accent}` : "none" }} />
-                                        <span style={{ fontSize: 12, fontWeight: isSelected ? 700 : 500, color: isSelected ? "#ffffff" : "var(--text-normal)" }}>{preset.name}</span>
+                                        <span
+                                            style={{
+                                                width: 10,
+                                                height: 10,
+                                                borderRadius: "50%",
+                                                background: preset.accent,
+                                                display: "inline-block",
+                                                boxShadow: isSelected ? `0 0 6px ${preset.accent}` : "none"
+                                            }}
+                                        />
+                                        <span
+                                            style={{
+                                                fontSize: 12,
+                                                fontWeight: isSelected ? 700 : 500,
+                                                color: isSelected ? "#ffffff" : "var(--text-normal)"
+                                            }}
+                                        >
+                                            {preset.name}
+                                        </span>
                                     </div>
                                 </button>
                             );
@@ -8312,41 +10945,108 @@ function WidgetEditor() {
             )}
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {created ? <>
-                    <Button disabled={busy} color={Button.Colors.BRAND} onClick={() => run(() => republishSelectedWidgetStyle(slotKey))}>
-                        Apply skin to existing widget
-                    </Button>
+                {created ? (
+                    <>
+                        <Button
+                            disabled={busy}
+                            color={Button.Colors.BRAND}
+                            onClick={() => run(() => republishSelectedWidgetStyle(slotKey))}
+                        >
+                            Apply skin to existing widget
+                        </Button>
+                        <Button disabled={busy} onClick={() => run(deployWidget)}>
+                            Update widget content
+                        </Button>
+                    </>
+                ) : (
                     <Button disabled={busy} onClick={() => run(deployWidget)}>
-                        Update widget content
+                        Create my widget
                     </Button>
-                </> : <Button disabled={busy} onClick={() => run(deployWidget)}>Create my widget</Button>}
-                {created && (live.gameTemplate === "fortnite" || live.gameTemplate === "valorant") && (
-                    <Button disabled={busy || privateCredentialsMissing} color={Button.Colors.BRAND} onClick={() => run(() => refreshGame(true))}>{privateCredentialsMissing ? "Refresh stats (credentials needed)" : `Refresh ${live.gameTemplate === "valorant" ? "Valorant" : "Fortnite"} stats now`}</Button>
                 )}
-                {created && <Button disabled={busy} onClick={() => run(moveToTop)}>Move to top</Button>}
-                {created && <Button disabled={busy} color={Button.Colors.RED} onClick={() => run(removeFromProfile)}>Remove from profile</Button>}
+                {created && (live.gameTemplate === "fortnite" || live.gameTemplate === "valorant") && (
+                    <Button
+                        disabled={busy || privateCredentialsMissing}
+                        color={Button.Colors.BRAND}
+                        onClick={() => run(() => refreshGame(true))}
+                    >
+                        {privateCredentialsMissing
+                            ? "Refresh stats (credentials needed)"
+                            : `Refresh ${live.gameTemplate === "valorant" ? "Valorant" : "Fortnite"} stats now`}
+                    </Button>
+                )}
+                {created && (
+                    <Button disabled={busy} onClick={() => run(moveToTop)}>
+                        Move to top
+                    </Button>
+                )}
+                {created && (
+                    <Button disabled={busy} color={Button.Colors.RED} onClick={() => run(removeFromProfile)}>
+                        Remove from profile
+                    </Button>
+                )}
             </div>
 
-            <div style={{ borderTop: "1px solid var(--background-modifier-accent)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+            <div
+                style={{
+                    borderTop: "1px solid var(--background-modifier-accent)",
+                    paddingTop: 10,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6
+                }}
+            >
                 <div style={{ fontSize: 12.5, color: "var(--text-muted)", lineHeight: 1.45 }}>
-                    <b style={{ color: "var(--text-normal)" }}>Move this widget to another account.</b> Copy the code here, paste it into the
-                    “Import code” box on your other account, and hit Import. The code carries your card’s content, style choice, and linked images — never your app,
-                    bot token, or API keys. A local file stays on this PC and is not packed into the code.
+                    <b style={{ color: "var(--text-normal)" }}>Move this widget to another account.</b> Copy the code
+                    here, paste it into the “Import code” box on your other account, and hit Import. The code carries
+                    your card’s content, style choice, and linked images — never your app, bot token, or API keys. A
+                    local file stays on this PC and is not packed into the code.
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <Button disabled={busy} color={Button.Colors.PRIMARY} onClick={() => run(async () => {
-                        await ensureSlots();
-                        const code = await exportConfig();
-                        const ok = await copyText(code);
-                        toast(ok ? "Widget code copied — local image files stay on this PC and are not included." : "Clipboard blocked — the code is shown below. Local image files are not included.", ok ? Toasts.Type.SUCCESS : Toasts.Type.MESSAGE, 8000);
-                        setLastResult((ok ? "Copied widget code:\n" : "Copy this widget code:\n") + code, ok ? "success" : "message");
-                    })}>Copy this widget</Button>
-                    <Button disabled={busy} color={Button.Colors.PRIMARY} onClick={() => run(async () => {
-                        await ensureSlots();
-                        const err = importConfig(safeStore().importCode ?? "");
-                        if (err) { toast(err, Toasts.Type.FAILURE, 7000); return; }
-                        toast("Widget content imported. Review the fields above, re-enter your game API key if it’s a game card, then hit Create/Update.", Toasts.Type.SUCCESS, 9000);
-                    })}>Import from code</Button>
+                    <Button
+                        disabled={busy}
+                        color={Button.Colors.PRIMARY}
+                        onClick={() =>
+                            run(async () => {
+                                await ensureSlots();
+                                const code = await exportConfig();
+                                const ok = await copyText(code);
+                                toast(
+                                    ok
+                                        ? "Widget code copied — local image files stay on this PC and are not included."
+                                        : "Clipboard blocked — the code is shown below. Local image files are not included.",
+                                    ok ? Toasts.Type.SUCCESS : Toasts.Type.MESSAGE,
+                                    8000
+                                );
+                                setLastResult(
+                                    (ok ? "Copied widget code:\n" : "Copy this widget code:\n") + code,
+                                    ok ? "success" : "message"
+                                );
+                            })
+                        }
+                    >
+                        Copy this widget
+                    </Button>
+                    <Button
+                        disabled={busy}
+                        color={Button.Colors.PRIMARY}
+                        onClick={() =>
+                            run(async () => {
+                                await ensureSlots();
+                                const err = importConfig(safeStore().importCode ?? "");
+                                if (err) {
+                                    toast(err, Toasts.Type.FAILURE, 7000);
+                                    return;
+                                }
+                                toast(
+                                    "Widget content imported. Review the fields above, re-enter your game API key if it’s a game card, then hit Create/Update.",
+                                    Toasts.Type.SUCCESS,
+                                    9000
+                                );
+                            })
+                        }
+                    >
+                        Import from code
+                    </Button>
                 </div>
             </div>
         </div>
@@ -8356,7 +11056,8 @@ function WidgetEditor() {
 settings = definePluginSettings({
     gameTemplate: {
         type: OptionType.SELECT,
-        description: "STEP 1 - What is this widget? Pick a game to auto-fill live stats, or 'Custom' to type your own card. IMPORTANT: each choice is its OWN separate widget - switching here does NOT replace the last one, it's how you add a second (e.g. Fortnite AND Valorant both on your board). Only the boxes for the mode you pick are shown below.",
+        description:
+            "STEP 1 - What is this widget? Pick a game to auto-fill live stats, or 'Custom' to type your own card. IMPORTANT: each choice is its OWN separate widget - switching here does NOT replace the last one, it's how you add a second (e.g. Fortnite AND Valorant both on your board). Only the boxes for the mode you pick are shown below.",
         options: [
             { label: "Custom card (type it yourself)", value: "none", default: true },
             { label: "Fortnite (auto live stats)", value: "fortnite" },
@@ -8369,14 +11070,23 @@ settings = definePluginSettings({
         type: OptionType.SELECT,
         description: "Selected gallery style (managed by the style cards above).",
         default: "neonCircuit",
-        hidden() { return true; },
-        options: WIDGET_STYLE_PRESETS.map((preset, index) => ({ label: preset.name, value: preset.id, default: index === 0 }))
+        hidden() {
+            return true;
+        },
+        options: WIDGET_STYLE_PRESETS.map((preset, index) => ({
+            label: preset.name,
+            value: preset.id,
+            default: index === 0
+        }))
     },
     surfaceSkinMode: {
         type: OptionType.SELECT,
-        description: "Whether the lightweight skin is also applied to supported Discord navigation/activity/profile surfaces.",
+        description:
+            "Whether the lightweight skin is also applied to supported Discord navigation/activity/profile surfaces.",
         default: "follow",
-        hidden() { return true; },
+        hidden() {
+            return true;
+        },
         options: [
             { label: "Follow widget skin", value: "follow", default: true },
             { label: "Use separate skin", value: "independent" },
@@ -8387,18 +11097,41 @@ settings = definePluginSettings({
         type: OptionType.SELECT,
         description: "Independent lightweight skin for supported Discord surfaces (managed by the style gallery).",
         default: "emberProtocol",
-        hidden() { return true; },
-        options: WIDGET_STYLE_PRESETS.map((preset, index) => ({ label: preset.name, value: preset.id, default: index === 1 }))
+        hidden() {
+            return true;
+        },
+        options: WIDGET_STYLE_PRESETS.map((preset, index) => ({
+            label: preset.name,
+            value: preset.id,
+            default: index === 1
+        }))
     },
     // These are rendered in WidgetEditor so a recovered widget opens in
     // credential-free skin mode. The fields remain in settings.store for live
     // stats and content updates, but are never required to apply a skin.
-    fnIgn: { type: OptionType.STRING, description: "Optional for an existing widget; only used for Fortnite live stats/content updates.", default: "", hidden() { return true; } },
-    fnApiKey: { type: OptionType.STRING, description: "Optional for an existing widget; only used for Fortnite live stats/content updates. Stays on this PC.", default: "", hidden() { return true; } },
+    fnIgn: {
+        type: OptionType.STRING,
+        description: "Optional for an existing widget; only used for Fortnite live stats/content updates.",
+        default: "",
+        hidden() {
+            return true;
+        }
+    },
+    fnApiKey: {
+        type: OptionType.STRING,
+        description:
+            "Optional for an existing widget; only used for Fortnite live stats/content updates. Stays on this PC.",
+        default: "",
+        hidden() {
+            return true;
+        }
+    },
     fnAccountType: {
         type: OptionType.SELECT,
         description: "Which platform your Epic account mainly signs in through.",
-        hidden() { return (this.store as any).gameTemplate !== "fortnite"; },
+        hidden() {
+            return (this.store as any).gameTemplate !== "fortnite";
+        },
         options: [
             { label: "Epic", value: "epic", default: true },
             { label: "PlayStation", value: "psn" },
@@ -8407,24 +11140,72 @@ settings = definePluginSettings({
     },
     fnHeroPreset: {
         type: OptionType.SELECT,
-        description: "Quick-pick the cutout on your Fortnite card. Automatic keeps this account's remembered hero or the normal game default. Custom image uses the URL below.",
-        hidden() { return (this.store as any).gameTemplate !== "fortnite"; },
+        description:
+            "Quick-pick the cutout on your Fortnite card. Automatic keeps this account's remembered hero or the normal game default. Custom image uses the URL below.",
+        hidden() {
+            return (this.store as any).gameTemplate !== "fortnite";
+        },
         options: [
             { label: "Automatic (remembered/default)", value: "auto", default: true },
             ...FORTNITE_HERO_PRESET_OPTIONS,
             { label: "Custom image URL", value: "custom" }
         ]
     },
-    fnUnrealRank: { type: OptionType.STRING, description: "Your rank text to show, e.g. 'Unreal' or 'Unreal #1,234'. (Typed in - there's no free rank API.)", default: "", hidden() { return (this.store as any).gameTemplate !== "fortnite"; } },
-    fnEarnings: { type: OptionType.STRING, description: "Your total earnings to show, e.g. '$8,500'. Leave '$0' if none. (Typed in.)", default: "$0", hidden() { return (this.store as any).gameTemplate !== "fortnite"; } },
-    fnChapterSeason: { type: OptionType.STRING, description: "Chapter/season shown in the small header, e.g. 'Ch 6 S3'. Leave blank for just 'Fn'.", default: "", hidden() { return (this.store as any).gameTemplate !== "fortnite"; } },
-    fnTopPlacement: { type: OptionType.STRING, description: "Best tournament finish to show, e.g. '15th LCQ'. Leave blank to skip.", default: "", hidden() { return (this.store as any).gameTemplate !== "fortnite"; } },
-    valRiotId: { type: OptionType.STRING, description: "Optional for an existing widget; only used for Valorant live stats/content updates.", default: "", hidden() { return true; } },
-    valApiKey: { type: OptionType.STRING, description: "Optional for an existing widget; only used for Valorant live stats/content updates. Stays on this PC.", default: "", hidden() { return true; } },
+    fnUnrealRank: {
+        type: OptionType.STRING,
+        description: "Your rank text to show, e.g. 'Unreal' or 'Unreal #1,234'. (Typed in - there's no free rank API.)",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "fortnite";
+        }
+    },
+    fnEarnings: {
+        type: OptionType.STRING,
+        description: "Your total earnings to show, e.g. '$8,500'. Leave '$0' if none. (Typed in.)",
+        default: "$0",
+        hidden() {
+            return (this.store as any).gameTemplate !== "fortnite";
+        }
+    },
+    fnChapterSeason: {
+        type: OptionType.STRING,
+        description: "Chapter/season shown in the small header, e.g. 'Ch 6 S3'. Leave blank for just 'Fn'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "fortnite";
+        }
+    },
+    fnTopPlacement: {
+        type: OptionType.STRING,
+        description: "Best tournament finish to show, e.g. '15th LCQ'. Leave blank to skip.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "fortnite";
+        }
+    },
+    valRiotId: {
+        type: OptionType.STRING,
+        description: "Optional for an existing widget; only used for Valorant live stats/content updates.",
+        default: "",
+        hidden() {
+            return true;
+        }
+    },
+    valApiKey: {
+        type: OptionType.STRING,
+        description:
+            "Optional for an existing widget; only used for Valorant live stats/content updates. Stays on this PC.",
+        default: "",
+        hidden() {
+            return true;
+        }
+    },
     valRegion: {
         type: OptionType.SELECT,
         description: "Your Valorant account region.",
-        hidden() { return (this.store as any).gameTemplate !== "valorant"; },
+        hidden() {
+            return (this.store as any).gameTemplate !== "valorant";
+        },
         options: [
             { label: "North America", value: "na", default: true },
             { label: "Europe", value: "eu" },
@@ -8436,8 +11217,11 @@ settings = definePluginSettings({
     },
     valHeroPreset: {
         type: OptionType.SELECT,
-        description: "Quick-pick a transparent Valorant agent cutout. Automatic keeps the current/remembered image; Custom image uses the URL below. Presets are intentionally curated; you can still paste any direct image URL.",
-        hidden() { return (this.store as any).gameTemplate !== "valorant"; },
+        description:
+            "Quick-pick a transparent Valorant agent cutout. Automatic keeps the current/remembered image; Custom image uses the URL below. Presets are intentionally curated; you can still paste any direct image URL.",
+        hidden() {
+            return (this.store as any).gameTemplate !== "valorant";
+        },
         options: [
             { label: "Automatic (keep current / Neon for a new card)", value: "auto", default: true },
             { label: "Neon", value: "neon" },
@@ -8448,16 +11232,47 @@ settings = definePluginSettings({
             { label: "Custom image URL", value: "custom" }
         ]
     },
-    valActEpisode: { type: OptionType.STRING, description: "Season line shown above your name, e.g. 'Act 3 Ep 3' or 'E9 A3'. Your current rank is added automatically (-> 'Act 3 Ep 3: Ascendant 3'). Leave blank for just 'Val'.", default: "", hidden() { return (this.store as any).gameTemplate !== "valorant"; } },
+    valActEpisode: {
+        type: OptionType.STRING,
+        description:
+            "Season line shown above your name, e.g. 'Act 3 Ep 3' or 'E9 A3'. Your current rank is added automatically (-> 'Act 3 Ep 3: Ascendant 3'). Leave blank for just 'Val'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "valorant";
+        }
+    },
     appName: {
         type: OptionType.STRING,
-        description: "A name for this widget (shows as a small header line). Use a name you OWN - never a real brand like Discord/Steam/Nitro; Discord bans accounts for that.",
+        description:
+            "A name for this widget (shows as a small header line). Use a name you OWN - never a real brand like Discord/Steam/Nitro; Discord bans accounts for that.",
         default: "My Widget",
-        hidden() { return (this.store as any).gameTemplate !== "none"; }
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
     },
-    widgetTitle: { type: OptionType.STRING, description: "The big title on the card. Keep it short - one line (Discord cuts off long titles).", default: "My Widget", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    heroImageUrl: { type: OptionType.STRING, description: "Optional direct HTTPS image link (PNG, JPG, WebP, or GIF; not a webpage). You can also choose a local file in the style gallery above. A local file stays on this PC and is uploaded only when you press Create/Update. GIF data is sent as a GIF, but Discord playback is not verified.", default: "" },
-    appIconUrl: { type: OptionType.STRING, description: "Small logo in the top-left corner. Paste a direct SQUARE image link, or leave blank. (Fortnite & Valorant fill this in with their game logo automatically.)", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
+    widgetTitle: {
+        type: OptionType.STRING,
+        description: "The big title on the card. Keep it short - one line (Discord cuts off long titles).",
+        default: "My Widget",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    heroImageUrl: {
+        type: OptionType.STRING,
+        description:
+            "Optional direct HTTPS image link (PNG, JPG, WebP, or GIF; not a webpage). You can also choose a local file in the style gallery above. A local file stays on this PC and is uploaded only when you press Create/Update. GIF data is sent as a GIF, but Discord playback is not verified.",
+        default: ""
+    },
+    appIconUrl: {
+        type: OptionType.STRING,
+        description:
+            "Small logo in the top-left corner. Paste a direct SQUARE image link, or leave blank. (Fortnite & Valorant fill this in with their game logo automatically.)",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
     topLayout: {
         type: OptionType.SELECT,
         description: "How the main image sits on the card.",
@@ -8471,7 +11286,8 @@ settings = definePluginSettings({
             const current = getSlot(slotKey);
             const updatedAt = Math.max(Date.now(), Number(current.widgetStyleUpdatedAt ?? 0) + 1);
             setSlot(slotKey, { ...current, topLayout: layout, widgetStyleUpdatedAt: updatedAt });
-            const basePreset = WIDGET_STYLE_PRESETS.find(item => item.id === current.widgetStyle) ?? selectedWidgetPreset();
+            const basePreset =
+                WIDGET_STYLE_PRESETS.find(item => item.id === current.widgetStyle) ?? selectedWidgetPreset();
             updateAttachedWidgetStylesForSlot(slotKey, presetWithLayouts(basePreset, layout, current.bottomLayout));
             widgetApplicationCacheEpoch++;
             widgetSkinLastScanAt = 0;
@@ -8484,29 +11300,88 @@ settings = definePluginSettings({
     },
     bottomLayout: {
         type: OptionType.SELECT,
-        description: "Bottom of the card: a grid of stats, or a single progress bar (like a level / season-pass bar). Progress bar reuses your main image as its icon.",
-        hidden() { return (this.store as any).gameTemplate !== "none"; },
+        description:
+            "Bottom of the card: a grid of stats, or a single progress bar (like a level / season-pass bar). Progress bar reuses your main image as its icon.",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        },
         options: [
             { label: "Stat grid (up to 6)", value: "stats", default: true },
             { label: "Progress bar", value: "progress" }
         ]
     },
-    stat1: { type: OptionType.STRING, description: "Stat row 1 - write it as 'Label | Value', e.g. 'Rank | Diamond III'. Leave blank to skip.", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    stat2: { type: OptionType.STRING, description: "Stat row 2 - 'Label | Value'.", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    stat3: { type: OptionType.STRING, description: "Stat row 3 - 'Label | Value'.", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    stat4: { type: OptionType.STRING, description: "Stat row 4 - 'Label | Value'.", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    stat5: { type: OptionType.STRING, description: "Stat row 5 - 'Label | Value'.", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    stat6: { type: OptionType.STRING, description: "Stat row 6 - 'Label | Value'.", default: "", hidden() { return (this.store as any).gameTemplate !== "none"; } },
-    progressLabel: { type: OptionType.STRING, description: "Progress-bar mode only: the goal name next to the bar, e.g. 'Level 5' or 'Champion'.", default: "Level 1", hidden() { return (this.store as any).gameTemplate !== "none"; } },
+    stat1: {
+        type: OptionType.STRING,
+        description: "Stat row 1 - write it as 'Label | Value', e.g. 'Rank | Diamond III'. Leave blank to skip.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    stat2: {
+        type: OptionType.STRING,
+        description: "Stat row 2 - 'Label | Value'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    stat3: {
+        type: OptionType.STRING,
+        description: "Stat row 3 - 'Label | Value'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    stat4: {
+        type: OptionType.STRING,
+        description: "Stat row 4 - 'Label | Value'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    stat5: {
+        type: OptionType.STRING,
+        description: "Stat row 5 - 'Label | Value'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    stat6: {
+        type: OptionType.STRING,
+        description: "Stat row 6 - 'Label | Value'.",
+        default: "",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
+    progressLabel: {
+        type: OptionType.STRING,
+        description: "Progress-bar mode only: the goal name next to the bar, e.g. 'Level 5' or 'Champion'.",
+        default: "Level 1",
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
+    },
     progressPercent: {
         type: OptionType.SLIDER,
         description: "Progress-bar mode only: how full the bar is (0-100%).",
         default: 50,
         markers: [0, 25, 50, 75, 100],
         stickToMarkers: false,
-        hidden() { return (this.store as any).gameTemplate !== "none"; }
+        hidden() {
+            return (this.store as any).gameTemplate !== "none";
+        }
     },
-    importCode: { type: OptionType.STRING, description: "Import code — paste a 'Copy this widget' code from another account here, then click Import from code below. (Content only; no API keys travel in the code.)", default: "" },
+    importCode: {
+        type: OptionType.STRING,
+        description:
+            "Import code — paste a 'Copy this widget' code from another account here, then click Import from code below. (Content only; no API keys travel in the code.)",
+        default: ""
+    },
     editor: { type: OptionType.COMPONENT, description: "", component: WidgetEditor }
 });
 
@@ -8524,22 +11399,32 @@ export default definePlugin({
     // the Fortnite template is on and a widget exists.
     start() {
         startWidgetSkinRenderer();
-        void ensureSlots().then(async () => {
-            await refreshAttachedWidgetStyles(true);
-            await repairOwnedWidgetStyleMarkers();
-            // Style hydration can finish after the first renderer pass. Reset
-            // the cache timestamp and request a fresh scan so a just-mounted
-            // Board receives the recovered per-app styles without requiring a
-            // manual reskin click.
-            widgetApplicationCacheEpoch++;
-            widgetSkinLastScanAt = 0;
-            // Cover a profile that was already mounted before the observer
-            // attached, then keep the coalesced observer pass for later React
-            // commits that add the cards themselves.
-            try { scanVisibleProfileWidgetCards(); } catch (error) { console.warn("[DMWidget] startup profile widget skin scan failed:", error); }
-            try { scanWidgetSkinCards(220); } catch (error) { console.warn("[DMWidget] startup widget skin scan failed:", error); }
-            scheduleWidgetSkinScan(true);
-        }).catch(error => console.warn("[DMWidget] startup recovery failed:", error));
+        void ensureSlots()
+            .then(async () => {
+                await refreshAttachedWidgetStyles(true);
+                await repairOwnedWidgetStyleMarkers();
+                // Style hydration can finish after the first renderer pass. Reset
+                // the cache timestamp and request a fresh scan so a just-mounted
+                // Board receives the recovered per-app styles without requiring a
+                // manual reskin click.
+                widgetApplicationCacheEpoch++;
+                widgetSkinLastScanAt = 0;
+                // Cover a profile that was already mounted before the observer
+                // attached, then keep the coalesced observer pass for later React
+                // commits that add the cards themselves.
+                try {
+                    scanVisibleProfileWidgetCards();
+                } catch (error) {
+                    console.warn("[DMWidget] startup profile widget skin scan failed:", error);
+                }
+                try {
+                    scanWidgetSkinCards(220);
+                } catch (error) {
+                    console.warn("[DMWidget] startup widget skin scan failed:", error);
+                }
+                scheduleWidgetSkinScan(true);
+            })
+            .catch(error => console.warn("[DMWidget] startup recovery failed:", error));
         widgetStyleRefreshTimer = window.setInterval(() => {
             try {
                 if (document.hidden) return;
@@ -8568,17 +11453,36 @@ export default definePlugin({
         (globalThis as any).__dmWidgetRefresh = async () => {
             try {
                 await ensureSlots();
-                if (deployedGameSlots().length === 0) { toast("No game widget deployed yet — Create one first (Fortnite / Valorant).", Toasts.Type.MESSAGE, 6000); return; }
+                if (deployedGameSlots().length === 0) {
+                    toast(
+                        "No game widget deployed yet — Create one first (Fortnite / Valorant).",
+                        Toasts.Type.MESSAGE,
+                        6000
+                    );
+                    return;
+                }
                 toast("Refreshing your widget stats…", Toasts.Type.MESSAGE, 3000);
                 const result = await refreshAllGames();
                 if (result.failed > 0) {
-                    toast(`${result.updated} widget${result.updated === 1 ? "" : "s"} updated; ${result.failed} could not be refreshed. Check the DMWidget status for the error.`, Toasts.Type.FAILURE, 8000);
+                    toast(
+                        `${result.updated} widget${result.updated === 1 ? "" : "s"} updated; ${result.failed} could not be refreshed. Check the DMWidget status for the error.`,
+                        Toasts.Type.FAILURE,
+                        8000
+                    );
                 } else {
-                    toast(`${result.updated} widget${result.updated === 1 ? "" : "s"} refreshed and published. An already-open profile may take a moment to redraw.`, Toasts.Type.SUCCESS, 6000);
+                    toast(
+                        `${result.updated} widget${result.updated === 1 ? "" : "s"} refreshed and published. An already-open profile may take a moment to redraw.`,
+                        Toasts.Type.SUCCESS,
+                        6000
+                    );
                 }
             } catch (error) {
                 console.warn("[DMWidget] manual stats refresh failed:", error);
-                toast("Widget refresh failed safely. Your existing published widget was left unchanged; try again after checking DMWidget status.", Toasts.Type.FAILURE, 8000);
+                toast(
+                    "Widget refresh failed safely. Your existing published widget was left unchanged; try again after checking DMWidget status.",
+                    Toasts.Type.FAILURE,
+                    8000
+                );
             }
         };
         (globalThis as any).__dmWidgetReskin = async () => {
@@ -8602,9 +11506,18 @@ export default definePlugin({
     },
     stop() {
         stopWidgetSkinRenderer();
-        if (widgetStyleRefreshTimer !== null) { clearInterval(widgetStyleRefreshTimer); widgetStyleRefreshTimer = null; }
-        if (fnRefreshTimer) { clearInterval(fnRefreshTimer); fnRefreshTimer = null; }
-        if (statsWarmupTimer !== null) { clearTimeout(statsWarmupTimer); statsWarmupTimer = null; }
+        if (widgetStyleRefreshTimer !== null) {
+            clearInterval(widgetStyleRefreshTimer);
+            widgetStyleRefreshTimer = null;
+        }
+        if (fnRefreshTimer) {
+            clearInterval(fnRefreshTimer);
+            fnRefreshTimer = null;
+        }
+        if (statsWarmupTimer !== null) {
+            clearTimeout(statsWarmupTimer);
+            statsWarmupTimer = null;
+        }
         delete (globalThis as any).__dmWidgetRefresh;
         delete (globalThis as any).__dmWidgetReskin;
         delete (globalThis as any).__dmWidgetSetStyle;

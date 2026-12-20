@@ -102,14 +102,12 @@ if (isLinux) {
 // viewer's own voice playing back through the broadcaster's output → the
 // viewer hears themself echoed.
 //
-// THE STRICT FIX: when the user enables selected-window audio, resolve the
+// THE STRICT FIX: for selected-window audio, resolve the
 // Windows source id to its owning process and swap the loopback audio track
 // for a native winaudio process-loopback capture in INCLUDE mode. That means
 // the selected game's process tree is the only captured program; Discord's
-// call audio is not part of the stream. If the source cannot be resolved or
-// the native capture cannot become ready, keep Chromium's working loopback
-// track so the share still starts; isolation is best-effort rather than a
-// reason to produce a broken or silent stream.
+// call audio is not part of the stream. This is the default for application
+// windows because preserving a self-echo is worse than starting video-only.
 //
 // COMPATIBILITY PATH: when strict selected-window audio is off, retain the
 // existing EXCLUDE-SELF capture. It removes Discordmaxxer's process tree from
@@ -124,10 +122,10 @@ if (isLinux) {
 // the screenshare's audio when Discord picks the stream up.
 //
 // STRICT FALLBACK: if strict winaudio is unavailable (load failed / source
-// cannot resolve / non-float format / any error), retain the original loopback
-// track. This is the same availability-first fallback used by compatibility
-// mode; the user gets a working share and a diagnostic toast instead of an
-// audio-less or partially-created stream.
+// cannot resolve / non-float format / any error), remove the system loopback
+// track and continue video-only. Keeping it would allow the viewer's voice to
+// leak back into the share. The attempt is bounded so a broken capture helper
+// cannot hold the initial share in an infinite loading state.
 //
 // Diagnostic breadcrumbs land in window.__dmEcho without spamming the console.
 const ECHO_LOG: any[] = [];
@@ -138,8 +136,8 @@ const ECHO_LOG: any[] = [];
 // actually engaged without re-deriving it.
 //   "strict-winaudio"   → selected process capture injected (Fortnite-only)
 //   "winaudio"          → clean exclude-self capture injected (no self-echo)
-//   "strict-failed"     → strict isolation failed; loopback was kept
-//   "loopback-fallback" → compatibility capture failed; kept system loopback (may echo)
+//   "strict-video-only" → strict isolation failed; video continued without audio
+//   "video-only-fallback" → compatibility capture failed; video continued without audio
 //   "video-only"        → audio not requested
 //   "none"              → no share since launch
 export type EchoInjectionResult =
@@ -147,6 +145,8 @@ export type EchoInjectionResult =
     | "winaudio"
     | "strict-failed"
     | "loopback-fallback"
+    | "strict-video-only"
+    | "video-only-fallback"
     | "video-only"
     | "none";
 let lastEchoInjection: EchoInjectionResult = "none";
@@ -161,6 +161,57 @@ function debug(...args: any[]) {
 
 function toast(message: string, type: string) {
     showDiscordmaxxerStatusToast(message, type);
+}
+
+const SCREENSHARE_SOURCE_RESOLVE_TIMEOUT_MS = 1200;
+const SCREENSHARE_NATIVE_START_TIMEOUT_MS = 1800;
+const SCREENSHARE_AUDIO_READY_TIMEOUT_MS = 1800;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        let settled = false;
+        const timer = window.setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        promise.then(
+            value => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timer);
+                resolve(value);
+            },
+            error => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timer);
+                reject(error);
+            }
+        );
+    });
+}
+
+async function startWinAudioSessionBounded<T extends { stop: () => Promise<void> }>(
+    start: () => Promise<T>,
+    label: string
+): Promise<T> {
+    let timedOut = false;
+    const pending = start();
+    // A native session can finish creating just after the renderer timeout.
+    // Stop that late session instead of leaving an AudioContext/loopback alive.
+    void pending.then(
+        session => {
+            if (timedOut) void session.stop().catch(() => {});
+        },
+        () => {}
+    );
+    try {
+        return await withTimeout(pending, SCREENSHARE_NATIVE_START_TIMEOUT_MS, label);
+    } catch (error) {
+        timedOut = true;
+        throw error;
+    }
 }
 
 if (isWindows) {
@@ -210,19 +261,33 @@ if (isWindows) {
         const loopbackTracks = stream.getAudioTracks();
         debug(`original (loopback) audio track count: ${loopbackTracks.length}`);
 
-        // Strict mode is best-effort for application windows. The main-process
-        // handler always provides Chromium's loopback track first; this branch
-        // replaces it only after the selected process capture is fully ready.
+        // The main-process handler provides Chromium's loopback track first;
+        // application-window capture replaces it only after the selected
+        // process capture is fully ready. An explicit false remains an opt-out
+        // for machines whose audio driver cannot use the native path.
         const isWindowSource = typeof selectedSourceId === "string" && selectedSourceId.startsWith("window:");
-        const isolateWindowAudio = isWindowSource && Settings.store.screensharePerWindowAudio === true;
+        const isolateWindowAudio = isWindowSource && Settings.store.screensharePerWindowAudio !== false;
+        const dropLoopbackAudio = () => {
+            loopbackTracks.forEach(t => {
+                stream.removeTrack(t);
+                t.stop();
+            });
+        };
 
         if (isolateWindowAudio) {
             let strictSession: Awaited<ReturnType<typeof startWinAudioProcessSession>> | null = null;
             try {
                 if (!selectedSourceId) throw new Error("no selected Windows share source");
 
-                const targetPid = await resolveWinAudioSourceProcessId(selectedSourceId);
-                strictSession = await startWinAudioProcessSession(targetPid, "include");
+                const targetPid = await withTimeout(
+                    resolveWinAudioSourceProcessId(selectedSourceId),
+                    SCREENSHARE_SOURCE_RESOLVE_TIMEOUT_MS,
+                    "selected window audio source resolution"
+                );
+                strictSession = await startWinAudioSessionBounded(
+                    () => startWinAudioProcessSession(targetPid, "include"),
+                    "selected window audio startup"
+                );
 
                 if (!strictSession.format.isFloat) {
                     throw new Error(`selected process mix is non-float (bits=${strictSession.format.bitsPerSample})`);
@@ -233,18 +298,17 @@ if (isWindows) {
                     throw new Error("selected process capture produced no live track");
                 }
 
-                const ready = await strictSession.waitUntilReady(3000);
-                if (!ready) throw new Error("selected process AudioContext never reached running within 3s");
+                const ready = await withTimeout(
+                    strictSession.waitUntilReady(SCREENSHARE_AUDIO_READY_TIMEOUT_MS),
+                    SCREENSHARE_AUDIO_READY_TIMEOUT_MS + 150,
+                    "selected window audio readiness"
+                );
+                if (!ready)
+                    throw new Error("selected process AudioContext never reached running within the startup budget");
 
-                // Informational only. A quiet/loading game is still a valid
-                // capture; readiness, not loudness, is the safety gate.
-                const audibleAtSwap = await strictSession.waitForSignal(400);
-                debug("strict selected-window pipeline ready; audible-at-swap =", audibleAtSwap, { targetPid });
+                debug("strict selected-window pipeline ready", { targetPid });
 
-                loopbackTracks.forEach(t => {
-                    stream.removeTrack(t);
-                    t.stop();
-                });
+                dropLoopbackAudio();
                 stream.addTrack(cleanTrack);
 
                 lastEchoInjection = "strict-winaudio";
@@ -256,30 +320,39 @@ if (isWindows) {
                 return stream;
             } catch (e) {
                 await strictSession?.stop().catch(() => {});
-                lastEchoInjection = "strict-failed";
-                debug("STRICT AUDIO FAILED — keeping system loopback so the share remains usable", String(e));
+                dropLoopbackAudio();
+                lastEchoInjection = "strict-video-only";
+                debug("STRICT AUDIO FAILED — continuing video-only to prevent call-audio echo", String(e));
                 toast(
-                    "Stream audio isolation was unavailable; keeping normal Discord share audio.",
-                    Toasts.Type.MESSAGE
+                    "Window audio isolation was unavailable; the stream continued video-only to prevent echo.",
+                    Toasts.Type.FAILURE
                 );
                 return stream;
             }
         }
 
+        let compatibilitySession: Awaited<ReturnType<typeof startWinAudioExcludeSelfSession>> | null = null;
         try {
             // Capture the system mix minus our own process tree. The PID is
             // resolved in the main process from process.pid — the renderer
             // never supplies it, so it can't be tricked into excluding the
             // wrong tree.
-            const session = await startWinAudioExcludeSelfSession();
+            compatibilitySession = await startWinAudioSessionBounded(
+                () => startWinAudioExcludeSelfSession(),
+                "desktop audio startup"
+            );
+            const session = compatibilitySession;
 
             // Safety: the renderer PCM feeder only handles 32-bit float mix
             // formats (every modern Win10/11 shared-mode mix is float). On a
             // rare non-float rig the track would be SILENT — worse than echo —
-            // so bail and keep the loopback track instead of going quiet.
+            // so fail closed to video-only instead of keeping the echoing
+            // system loopback track.
             if (!session.format.isFloat) {
                 await session.stop().catch(() => {});
-                throw new Error(`winaudio mix is non-float (bits=${session.format.bitsPerSample}) — keeping loopback`);
+                throw new Error(
+                    `winaudio mix is non-float (bits=${session.format.bitsPerSample}) — continuing video-only`
+                );
             }
 
             const cleanTrack = session.track;
@@ -296,33 +369,40 @@ if (isWindows) {
             // back to the echoing loopback whenever you go live during a quiet/
             // loading moment (WASAPI emits no packets during true silence). The
             // real failure we DO guard against — a context that never resumes
-            // (silent forever) — returns false and falls back. The loopback
-            // track is held until this resolves, so fallback stays audible.
-            const ready = await session.waitUntilReady(3000);
+            // (silent forever) — returns false and fails closed. The loopback
+            // track is held until this resolves, then removed on either path
+            // so a viewer's voice cannot leak into the share.
+            const ready = await withTimeout(
+                session.waitUntilReady(SCREENSHARE_AUDIO_READY_TIMEOUT_MS),
+                SCREENSHARE_AUDIO_READY_TIMEOUT_MS + 150,
+                "desktop audio readiness"
+            );
             if (!ready) {
                 await session.stop().catch(() => {});
-                throw new Error("winaudio AudioContext never reached running within 3s — keeping loopback");
+                throw new Error("winaudio AudioContext never reached running within the startup budget");
             }
-            // Informational only — was audible program audio present right at
-            // swap time? Does NOT gate the swap; just a breadcrumb in __dmEcho.
-            const audibleAtSwap = await session.waitForSignal(400);
-            debug("winaudio pipeline ready (ctx running); audible-at-swap =", audibleAtSwap);
+            debug("winaudio pipeline ready (ctx running)");
 
-            // Confirmed audible. NOW it's safe to drop the echoing loopback.
-            loopbackTracks.forEach(t => {
-                stream.removeTrack(t);
-                t.stop();
-            });
+            // The pipeline is ready. NOW it is safe to drop the echoing loopback.
+            dropLoopbackAudio();
             stream.addTrack(cleanTrack);
 
             lastEchoInjection = "winaudio";
             debug("VERDICT: winaudio exclude-self audio injected (pipeline flowing) — no Discord voice in the mix");
             toast("Stream audio: capturing game/desktop audio without your call (no echo).", Toasts.Type.MESSAGE);
         } catch (e) {
-            // Keep the stock loopback track exactly as it was — audio works,
-            // may echo. Strictly never worse than not having this patch.
-            lastEchoInjection = "loopback-fallback";
-            debug("winaudio injection failed — keeping system loopback audio (may echo)", String(e));
+            // Never fall back to the system loopback after native capture has
+            // failed: it can contain the caller's own voice. A video-only
+            // share is predictable and safe, and the bounded attempt prevents
+            // a broken helper from holding the initial share indefinitely.
+            await compatibilitySession?.stop().catch(() => {});
+            dropLoopbackAudio();
+            lastEchoInjection = "video-only-fallback";
+            debug("winaudio injection failed — continuing video-only to prevent call-audio echo", String(e));
+            toast(
+                "Desktop audio capture was unavailable; the stream continued video-only to prevent echo.",
+                Toasts.Type.FAILURE
+            );
         }
 
         return stream;

@@ -197,13 +197,55 @@ handle(IpcEvents.FLASH_FRAME, (_, flag: boolean) => {
     mainWin.flashFrame(flag);
 });
 
-handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer | Uint8Array) => {
-    const bytes =
-        buf instanceof ArrayBuffer
-            ? new Uint8Array(buf)
-            : ArrayBuffer.isView(buf)
-              ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-              : buf;
+const DISCORD_IMAGE_CDN_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net", "images-ext-1.discordapp.net"]);
+
+function validateDiscordAttachmentUrl(value: string): string {
+    let url: URL;
+    try {
+        url = new URL(value);
+    } catch {
+        throw new Error("Clipboard image URL was invalid");
+    }
+
+    const host = url.hostname.toLowerCase();
+    const path = url.pathname.toLowerCase();
+    const allowedHost =
+        DISCORD_IMAGE_CDN_HOSTS.has(host) || host.endsWith(".discordapp.com") || host.endsWith(".discordapp.net");
+    const attachmentPath = path.includes("/attachments/") || path.includes("/ephemeral-attachments/");
+    if (url.protocol !== "https:" || !allowedHost || !attachmentPath) {
+        throw new Error("Clipboard image URL was not a Discord attachment");
+    }
+
+    return url.toString();
+}
+
+async function readClipboardImageBytes(payload: string | ArrayBuffer | Uint8Array): Promise<Uint8Array> {
+    if (typeof payload === "string") {
+        const source = validateDiscordAttachmentUrl(payload);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15_000);
+        try {
+            const response = await fetch(source, {
+                cache: "no-store",
+                redirect: "error",
+                signal: controller.signal
+            });
+            if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+            return new Uint8Array(await response.arrayBuffer());
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    return payload instanceof ArrayBuffer
+        ? new Uint8Array(payload)
+        : ArrayBuffer.isView(payload)
+          ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength)
+          : payload;
+}
+
+handle(IpcEvents.CLIPBOARD_COPY_IMAGE, async (_, payload: string | ArrayBuffer | Uint8Array) => {
+    const bytes = await readClipboardImageBytes(payload);
     if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
         throw new Error("Clipboard image data was empty");
     }
@@ -218,10 +260,10 @@ handle(IpcEvents.CLIPBOARD_COPY_IMAGE, (_, buf: ArrayBuffer | Uint8Array) => {
     // the text flavor and appear to copy nothing. "Copy Image Link" remains
     // the separate action for URL copying.
     clipboard.writeImage(image);
-
-    if (clipboard.readImage().isEmpty()) {
-        throw new Error("The operating system rejected the clipboard image");
-    }
+    // Electron's writeImage call is synchronous. Do not immediately use
+    // clipboard.readImage as a failure gate: Windows can briefly report an
+    // empty readback while the native clipboard ownership change settles,
+    // even though the image has already been written successfully.
 });
 
 function openDebugPage(page: string) {

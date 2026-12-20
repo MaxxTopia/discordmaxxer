@@ -178,7 +178,7 @@ if (!existsSync(overlaySourceRoot)) {
         fail(`required desktop image menu is incomplete: missing ${missingDesktopImageMenuMarkers.join(", ")}`);
     }
     if (webContextMenusSource.includes("required: IS_DISCORD_DESKTOP || IS_VESKTOP,") && webContextMenusSource.includes("enabledByDefault: true,")) {
-        ok("native composer menu bridge is required and enabled by default on desktop");
+        ok("selected-message context-menu handoff is required and enabled by default on desktop");
     } else {
         fail("native composer menu bridge is not enabled on the desktop path");
     }
@@ -195,20 +195,103 @@ if (!existsSync(overlaySourceRoot)) {
         fail("one or more web context-menu patches can still modify native Discord menus");
     }
     const composerMarkers = [
+        "// Discordmaxxer: enable desktop native composer patches v5.",
         "const shouldAddComposerMenus = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;",
+        "const shouldInstallSelectedMessageHandoff = () => IS_DISCORD_DESKTOP || IS_VESKTOP || settings.store.addBack;",
+        "const ctxMenuCallbacks = mapMangledModuleLazy(",
+        "Discordmaxxer: use composed-path composer detection.",
+        "function eventPathElements(event: Event)",
         "function isComposerTarget(event: Event)",
-        "function isSelectedTextTarget(event: Event)",
-        "window.getSelection?.()",
-        "isComposerTarget(event) || isSelectedTextTarget(event)",
-        "let composerContextMenuRouter: ((event: MouseEvent) => void) | null = null;",
-        "window.addEventListener(\"contextmenu\", router)",
+        "function selectedMessageTarget(event: Event): HTMLElement | null",
+        "function dispatchSelectedMessageContextMenu(event: MouseEvent)",
+        "const selection = window.getSelection?.();",
+        "selection.isCollapsed",
+        "selection.removeAllRanges();",
+        'new MouseEvent("contextmenu", {',
+        '"__discordmaxxerSynthetic"',
+        "let selectedMessageContextMenuCapture: ((event: MouseEvent) => void) | null = null;",
+        "Discordmaxxer: define targeted native composer dispatch v5.",
+        "function dispatchNativeComposerContextMenu(event: MouseEvent)",
+        "if ((event as any).__discordmaxxerNativeComposer) return false;",
+        'window.removeEventListener("contextmenu", webCallback);',
+        'window.addEventListener("contextmenu", nativeCallback);',
+        'target.dispatchEvent(syntheticEvent);',
+        'window.removeEventListener("contextmenu", nativeCallback);',
+        'window.addEventListener("contextmenu", webCallback);',
+        'window.addEventListener("contextmenu", gate, true);',
+        'window.removeEventListener("contextmenu", selectedMessageContextMenuCapture, true);',
+        "Discordmaxxer: route composer through targeted native listener v5.",
+        "function isDiscordAttachmentTarget(event: Event)",
+        "if (isComposerTarget(event)) {",
+        "dispatchNativeComposerContextMenu(event);",
+        "if (isDiscordAttachmentTarget(event)) return;",
+        "dispatchSelectedMessageContextMenu(event);",
         "predicate: shouldAddComposerMenus,"
     ];
     const missingComposerMarkers = composerMarkers.filter(marker => !webContextMenusSource.includes(marker));
-    if (missingComposerMarkers.length === 0) {
-        ok("composer and selected text use the native context-menu bridge while other menus stay fail-open");
+    const hasScopedComposerListener = webContextMenusSource.includes("Discordmaxxer: route composer through targeted native listener v5.") &&
+        webContextMenusSource.includes("Discordmaxxer: define targeted native composer dispatch v5.") &&
+        webContextMenusSource.includes('window.addEventListener("contextmenu", gate, true);') &&
+        webContextMenusSource.includes("isDiscordAttachmentTarget(event)") &&
+        webContextMenusSource.includes("dispatchSelectedMessageContextMenu(event);") &&
+        !webContextMenusSource.includes("nativeComposerMenuListener") &&
+        !webContextMenusSource.includes("webCallback.call(window, event)") &&
+        !webContextMenusSource.includes("nativeComposerContextMenuListener") &&
+        !webContextMenusSource.includes("nativeComposerMenuBridge") &&
+        !webContextMenusSource.includes("composerContextMenuRouter") &&
+        !webContextMenusSource.includes('window.addEventListener("contextmenu", router, true)');
+    const staleGlobalRouter = [
+        'window.addEventListener("contextmenu", router, true)',
+        'window.addEventListener("contextmenu", capture, true)',
+        'else web(event);',
+        'native(event);',
+        'web(event);',
+        'nativeCallback.call(window, event);',
+        'window.removeEventListener("contextmenu", nativeComposerMenuListener);'
+    ].some(marker => webContextMenusSource.includes(marker));
+    if (missingComposerMarkers.length === 0 && hasScopedComposerListener && !staleGlobalRouter) {
+        ok("Discord's composer and ordinary native menus remain untouched while selected message text keeps Copy Text handoff");
     } else {
-        fail(`native composer context-menu bridge is incomplete: missing ${missingComposerMarkers.join(", ")}`);
+        const issues = [...missingComposerMarkers];
+        if (!hasScopedComposerListener) issues.push("composer/native menu listeners are not left untouched");
+        if (staleGlobalRouter) issues.push("stale composer callback invocation");
+        fail(`selected-message context-menu handoff is incomplete: ${issues.join(", ")}`);
+    }
+    const selectedMessageCopyMarkers = [
+        "// Discordmaxxer: selected-message copy import v6.",
+        "// Discordmaxxer: selected-message copy handoff v6.",
+        "let pendingSelectedMessageCopy: { text: string; expiresAt: number } | null = null;",
+        "// Discordmaxxer: selected-message copy dismissal v9.",
+        "const selectedMessageCopyActionsStarted = new WeakSet<object>();",
+        "const selectedMessageCopyHandled = new WeakSet<object>();",
+        "function finishSelectedMessageCopy(pending: { text: string; expiresAt: number })",
+        "ContextMenuApi.closeContextMenu();",
+        "function findCopyTextSlot(children: any[]): { group: any[]; index: number } | null",
+        "const selectedMessageContextMenuPatch = (children: any[]) => {",
+        "// Discordmaxxer: selected-message copy action v8.",
+        "// Discordmaxxer: selected-message copy action dismissal v9.",
+        "const nativeAction = copyItem.props?.action;",
+        "Promise.resolve(result).then(applySelectedCopy, applySelectedCopy);",
+        "// Discordmaxxer: selected-message copy DOM fallback v8.",
+        "// Discordmaxxer: selected-message copy DOM dismissal v9.",
+        "function dispatchSelectedMessageCopyClick(event: MouseEvent)",
+        "Do not consume the click. Discord's menu item owns dismissal",
+        "window.setTimeout(() => {",
+        "document.addEventListener(\"click\", selectedMessageCopyClickCapture, true);",
+        "// Discordmaxxer: register selected-message copy menu v6.",
+        "contextMenus: {",
+        "message: selectedMessageContextMenuPatch,",
+        '"message-actions": selectedMessageContextMenuPatch'
+    ];
+    const missingSelectedMessageCopyMarkers = selectedMessageCopyMarkers.filter(marker => !webContextMenusSource.includes(marker));
+    const selectedMessageCopyHandler = webContextMenusSource.match(/function dispatchSelectedMessageCopyClick\(event: MouseEvent\) \{([\s\S]*?)\n\}\n\nfunction dispatchSelectedMessageContextMenu/);
+    const selectedMessageCopyBlocksDismissal = /event\.preventDefault\(\);[\s\S]*?event\.stopImmediatePropagation\(\);/.test(selectedMessageCopyHandler?.[1] ?? "");
+    if (missingSelectedMessageCopyMarkers.length === 0 && !selectedMessageCopyBlocksDismissal) {
+        ok("selected-message Copy Text action preserves the captured substring and lets Discord dismiss the menu");
+    } else {
+        const issues = [...missingSelectedMessageCopyMarkers];
+        if (selectedMessageCopyBlocksDismissal) issues.push("Copy Text click is still intercepted before Discord can dismiss the menu");
+        fail(`selected-message Copy Text action is incomplete: ${issues.join(", ")}`);
     }
     const pluginManagerSource = readOverlaySource("api/PluginManager.ts");
     if (/DISCORDMAXXER_NATIVE_MENU_IDS\.has\(navId\) && !DISCORDMAXXER_NATIVE_MENU_PATCH_PLUGINS\.has\(name\)/.test(pluginManagerSource) &&

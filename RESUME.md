@@ -1,5 +1,75 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-19 — selected-text context menu retest after reload
+
+- **Exact retest**: after rebuilding the isolated candidate and pressing
+  `Ctrl+R`, selected text in a real DM message was right-clicked once. The full
+  native Discord action menu opened immediately, with `Copy Text`, `Pin
+  Message`, `Bookmark Message`, `Create Reminder`, `Apps`, `Mark Unread`,
+  `Copy Message Link`, `Speak Message`, `Report Message`, and `Copy Message ID`
+  visible. This is the same highlighted-text path shown in Diggy's report, not
+  the ordinary unselected-message path.
+- **Source/build state**: the pinned Vencord source contains the selected
+  message handoff, and `overlay-scripts/rebrand-vencord.mjs` reapplies it during
+  clean overlay generation. The final strict overlay rebuild completed with
+  `applied=0 skipped(idempotent)=250 warnings=0` and staged a
+  2,014,479-byte renderer. `verify-build.mjs` and `git diff --check` both passed.
+- **Release state**: candidate only. Public/installed Discordmaxxer was not
+  changed, committed, pushed, published, or deployed by this retest.
+- **User test owed**: Diggy should perform the same action in the exact
+  candidate window: drag across message text, keep it highlighted, then
+  right-click once. If another window is being tested, it may still be an old
+  public build and will not contain this candidate fix.
+- **Best next step**: if that candidate gesture passes on Diggy's side, review
+  and explicitly authorize the normal release path; otherwise capture whether
+  the candidate window was the isolated one and whether the selection remained
+  blue immediately before the right-click.
+
+## 2026-12-19 — first-right-click selected-text context menu handoff (candidate only)
+
+- Scope: fix the intermittent first-right-click failure when text is already selected/copied and the user right-clicks text expecting Discord's Copy Text/context menu.
+- Finding: Chromium/Discord can clear or replace the selection during the native context-menu handoff. The existing route then sees no selected-text target on the first click and falls through, so the menu appears only after retrying.
+- Implemented: the pinned Vencord web context-menu bridge now snapshots the selected range and its ancestor, validates the right-click against that range, restores a recent selection when Discord clears it during the handoff, and keeps the snapshot through right-clicks while clearing it on a new left-click. The migration is idempotent and fail-open.
+- Verification: `node --check overlay-scripts/rebrand-vencord.mjs`; strict `pnpm overlay:vencord` (`applied=0 skipped(idempotent)=247 warnings=0`); `pnpm test` (lint and type checks); `pnpm build`; `node overlay-scripts/verify-build.mjs`; `git diff --check` all passed. The generated renderer contains the selected-text snapshot/restore route and native context-menu checks.
+- Runtime proof: the isolated candidate was relaunched with the pinned Vencord source and remote debugging. In the real Windows UI, message text was selected and right-clicked once; Discord's full native action menu appeared immediately with `Copy Text`, `Pin Message`, `Bookmark Message`, `Create Reminder`, `Apps`, `Mark Unread`, `Copy Message Link`, `Speak Message`, `Report Message`, and `Copy Message ID`.
+- Release state: candidate only. Public/installed Discordmaxxer remains unchanged; this work is not committed, pushed, published, or claimed verified-live. Existing image-copy, presence, screen-share, and other dirty work remains preserved.
+- User test recommended: repeat the same check with text already in the clipboard and with a rapid right-click. The runtime proof covers the selected-message-text path; image/attachment context menus were intentionally left on Discord's existing native route.
+- Best next step: let Diggy retest the candidate. If that passes, review and explicitly authorize the normal release path; do not publish this scoped fix automatically.
+
+## 2026-12-19 — image clipboard copy handoff fix (candidate only)
+
+- **Scope**: fix `Copy Image` failing when the user clicks it and immediately
+  tabs away from Discord, including the full-screen image viewer path.
+- **Finding**: the desktop bridge wrote the image and then immediately read the
+  OS clipboard back. Windows can briefly report an empty image during that
+  ownership transition, so the renderer treated a successful write as a
+  failure and fell back to a browser clipboard call after the click activation
+  had expired.
+- **Implemented locally**: the main process now accepts a Discord attachment
+  URL, validates HTTPS Discord CDN attachment hosts/paths, fetches it with a
+  15-second timeout and no redirects, and writes the decoded image directly to
+  the OS clipboard. The unreliable immediate readback gate is removed. The
+  renderer and generated Vencord web-context route try this URL-first desktop
+  path before their existing PNG conversion/byte/native/browser fallbacks.
+  Rebrand migration also converges the older transformed pinned Vencord source
+  instead of incorrectly treating it as already complete.
+- **Verification**: `pnpm test`, `pnpm build`, strict pinned Vencord overlay
+  build, `git diff --check`, and
+  `DISCORDMAXXER_VENCORD_SRC=<pinned checkout> node
+  overlay-scripts/verify-build.mjs` all pass. The generated overlay contains
+  the URL-first native handoff. No live clipboard interaction has been claimed
+  yet.
+- **Release state**: candidate source/build only. Public v0.7.168 and the
+  installed client were not changed; nothing was committed, pushed, packaged,
+  published, or deployed for this fix. Existing unrelated dirty WIP and launch
+  logs remain preserved.
+- **User test owed**: in the candidate, right-click a Discord attachment and
+  choose `Copy Image`, immediately Alt+Tab to Paint or ChatGPT, paste, and
+  repeat from the full-screen viewer. The expected result is an actual image
+  on the clipboard with no failure toast, even when switching tabs immediately.
+- **Best next step**: perform that real Windows clipboard test. If it passes,
+  review the intended diff and explicitly authorize the normal release path.
+
 ## 2026-12-14 — v0.7.167 published and candidate reopened
 
 - **Scope completed**: published the accumulated candidate work, including the
@@ -7735,3 +7805,117 @@ Release/proof boundary:
 - **Next step**: have Diggy test the update path and the profile controls on
   the public client. Keep the separate screenshare/widget/settings/playlist
   candidate work out of this release until it has its own verification gate.
+
+## 2026-12-20 - composer native context-menu regression candidate proof
+
+- **Scope**: repair the candidate regression where right-clicking Discord's
+  message composer produced no context menu.
+- **Cause**: the web context-menu callback was still intercepting the composer
+  while the native composer menu route had been disabled by the prior patch.
+- **Source changes**: `overlay-scripts/rebrand-vencord.mjs` now routes only
+  composer events through Discord's native context-menu listener using a
+  targeted synthetic event, while leaving ordinary message, link, reaction,
+  and attachment menus on their existing routes. `overlay-scripts/verify-build.mjs`
+  now requires the v5 composer markers and native-dispatch contract.
+- **Verification**: strict pinned `pnpm overlay:vencord` completed with zero
+  warnings; `pnpm build`, `pnpm testTypes`, `git diff --check`, and
+  `pnpm verify:build` all passed. CUA runtime testing on the exact candidate
+  right-clicked the real composer and visibly opened the menu with Suggestions,
+  Discordmaxxer Buttons, Send Message Button, Enable Silent Typing, Spellcheck
+  Settings, and Paste; Escape closed it normally. Copy/Cut were not claimed as
+  separately tested because the runtime test did not select text.
+- **Release state / user test**: the candidate remains open and runs the exact
+  staged build `0.7.168-8f27fdf72e2c-564749b74db38b2b` from this worktree. The
+  public client remains v0.7.168 and was not deployed in this turn. Existing
+  dirty WIP and the pinned Vencord source checkout were preserved. Diggy's
+  remaining check is to right-click the composer and confirm the menu appears
+  on the first try; select text first if checking Copy/Cut.
+- **Best next step**: user acceptance on this candidate, followed by a separate
+  explicitly authorized release if the check passes.
+
+## 2026-12-20 - selected-message Copy Text substring handoff
+
+- **Scope**: fix the candidate regression where Discord's visible `Copy Text`
+  action copied the entire paragraph instead of the portion selected by the
+  user.
+- **Cause**: the selected-message bridge collapsed the DOM selection before
+  Discord's menu action ran, and the previous React patch did not cover every
+  message-menu registration. The menu therefore fell back to the full message.
+- **Source changes**: the pinned `webContextMenus.web` patch now captures the
+  exact selected substring, patches both `message` and `message-actions`, keeps
+  the handoff alive for slower clicks, and has a guarded capture-phase DOM
+  fallback for the actual `Copy Text` item. Ordinary message menus, the
+  composer, and image menus remain on native paths. The overlay rebrand script
+  reproduces the same v7 patch from a clean pinned source, and the build
+  verifier now checks the captured-text action plus fallback markers.
+- **Verification**: strict pinned `pnpm overlay:vencord` completed with 32
+  custom plugins and zero rebrand warnings; `pnpm testTypes`, `pnpm build`,
+  `pnpm verify:build`, and `git diff --check` passed. The current staged build
+  identity is `0.7.168-8f27fdf72e2c-e95cc1dc6ad7f697`.
+- **Runtime state**: the previously opened v6 candidate proved the visible
+  menu but still pasted the full paragraph, so that runtime result is not
+  accepted for this fix. The rebuilt v7 candidate still needs a fresh runtime
+  test of selected-substring copy and ordinary full-message copy. Public/live
+  Discordmaxxer remains v0.7.168 and was not changed, published, or announced
+  in this turn.
+- **Best next step**: close the old candidate, launch the rebuilt staged v7
+  candidate from this worktree, then select a distinctive substring, choose
+  `Copy Text`, paste into the composer, and verify only that substring appears;
+  repeat with no selection to verify normal whole-message copy.
+
+## 2026-12-20 - selected-message Copy Text dismissal handoff
+
+- **Scope**: fix the follow-up regression where the selected-message `Copy
+  Text` action could leave Discord's context-menu popout visible after the
+  clipboard write, while preserving the selected-substring behavior.
+- **Cause/fix**: the bridge now wraps Discord's original Copy Text action
+  instead of replacing it, waits for the native action to finish, then writes
+  the captured substring and explicitly closes the context menu as a guarded
+  fallback. The DOM fallback uses the same delayed handoff and does not stop
+  the native click, so Discord can run its normal dismissal path first.
+- **Source/build**: updated the pinned `webContextMenus.web` source,
+  `overlay-scripts/rebrand-vencord.mjs`, and
+  `overlay-scripts/verify-build.mjs`. A clean pinned
+  `pnpm overlay:vencord` rebuild completed with 32 custom plugins, 279
+  idempotent rebrand patches, and zero warnings.
+- **Verification**: `node overlay-scripts/verify-build.mjs`,
+  `pnpm testTypes`, and `git diff --check` passed. The verifier checks the
+  selected-substring handoff, preservation of the native action, explicit
+  `ContextMenuApi.closeContextMenu()`, and the composer/image native-path
+  contracts.
+- **Runtime state**: final click-level proof is still unverified. The open
+  Electron candidate reports the Discord AX tree, but its screenshot/input
+  surface is mapped to a different visible surface, so clicking it would not
+  be reliable evidence. Public/live Discordmaxxer remains v0.7.168; nothing
+  was published or announced in this turn. Existing dirty WIP and the pinned
+  Vencord source checkout were preserved.
+- **Diggy test**: on a candidate launched from this worktree, select a
+  distinctive substring, choose `Copy Text`, confirm the popout disappears,
+  and paste into the composer; only the selected substring should appear.
+  Repeat with no selection for normal whole-message copy, then right-click
+  the composer to confirm its native menu still works.
+- **Best next step**: relaunch the candidate from this worktree so the staged
+  renderer and visible window are the same surface, then perform the exact
+  acceptance test above. Do not publish until that runtime gate passes.
+
+## 2026-12-20 - v0.7.169 release preparation
+
+- **Scope**: publish the accepted candidate fixes for native context menus,
+  selected-text Copy Text dismissal, image clipboard copying, screen-share
+  isolation, and the current profile, widget, media, and Playlistmaxxing work.
+- **User proof**: Diggy confirmed the selected-text Copy Text action now copies
+  the selected substring and the context-menu popout closes. This closes the
+  previously outstanding click-level gate for that fix.
+- **Source/build state**: version bumped to `0.7.169`. `pnpm test`, strict
+  pinned `pnpm overlay:vencord`, `node overlay-scripts/verify-build.mjs`, and
+  `pnpm build` passed. `pnpm package:dir` and `pnpm package:win` produced the
+  x64 and ARM64 ZIPs, combined NSIS installer, blockmap, and `latest.yml`.
+- **Release state**: publication is explicitly authorized by Diggy and is
+  pending the tagged push and GitHub Actions release verification. Untracked
+  candidate logs and the local `vencord-src-pinned` checkout remain preserved
+  and are excluded from the release commit.
+- **Known gate**: real recipient-side screen-share audio/video remains a human
+  quality check; static build checks do not prove a friend session.
+- **Best next step**: stage only the tracked candidate files and v0.7.169
+  release metadata, commit, push `main` and tag `v0.7.169`, then verify the
+  GitHub release assets and public updater manifest.

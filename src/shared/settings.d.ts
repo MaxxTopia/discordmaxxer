@@ -43,10 +43,10 @@ export interface Settings {
     screenshareForceWgc?: boolean;
 
     // When ON, screenshare audio tries to capture only the selected Windows
-    // window's owning process tree (strict Fortnite/game-only mode). If native
-    // capture is unavailable, the normal Chromium loopback remains as a
-    // compatibility fallback so the share still starts. Off by default.
-    // Requires a restart.
+    // window's owning process tree. If native capture is unavailable, the
+    // share continues video-only instead of retaining system loopback that
+    // could contain call audio. Omitted values use the enabled default; an
+    // explicit false opts out. Takes effect on the next share.
     screensharePerWindowAudio?: boolean;
 
     // When ON, run the microphone through an in-app RNNoise (WebAssembly)

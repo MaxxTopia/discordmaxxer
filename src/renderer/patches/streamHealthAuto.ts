@@ -187,7 +187,11 @@ function capture(stat: NonNullable<Awaited<ReturnType<typeof getOutboundVideoSta
                 ? " · strict audio was disabled because isolation failed"
                 : echoFix === "loopback-fallback"
                   ? " · echo fix fell back to loopback"
-                  : "";
+                  : echoFix === "strict-video-only"
+                    ? " · window audio unavailable; video continued without audio"
+                    : echoFix === "video-only-fallback"
+                      ? " · desktop audio unavailable; video continued without audio"
+                      : "";
         toast(
             `Stream health: ${verdict}${echoNote}. See Settings → Discordmaxxer → Dev Settings.`,
             Toasts.Type.FAILURE

@@ -127,8 +127,8 @@ export const VesktopNative = {
         stop: () => invoke<void>(IpcEvents.VIRT_MIC_STOP)
     },
     clipboard: {
-        copyImage: (imageBuffer: Uint8Array, imageSrc: string) =>
-            invoke<void>(IpcEvents.CLIPBOARD_COPY_IMAGE, imageBuffer, imageSrc)
+        copyImage: (imageBufferOrUrl: Uint8Array | string, imageSrc?: string) =>
+            invoke<void>(IpcEvents.CLIPBOARD_COPY_IMAGE, imageBufferOrUrl, imageSrc)
     },
     debug: {
         launchGpu: () => invoke<void>(IpcEvents.DEBUG_LAUNCH_GPU),
