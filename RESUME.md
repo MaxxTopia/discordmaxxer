@@ -8010,3 +8010,27 @@ Release/proof boundary:
 - **Verification gate**: rerun tests, strict pinned overlay verification,
   build, and both local packaging smoke checks before pushing `main` and the
   `v0.7.170` tag. Then verify the GitHub release assets and updater manifest.
+
+## 2026-12-21 - v0.7.171 release preparation
+
+- **Scope**: correct the release verifier exposed by the failed `v0.7.170`
+  GitHub Actions run and republish the already-authorized image clipboard
+  repair. The client implementation was present; CI rejected it because the
+  verifier only looked for the older `createImageBitmap(imageData)` variable
+  name while the current clean overlay uses `downloadedImage`.
+- **Fix**: `overlay-scripts/verify-build.mjs` now accepts only the complete
+  current normalization pattern or the complete legacy normalization pattern:
+  each requires its matching marker, Chromium `createImageBitmap` call, and
+  PNG output marker. This preserves the integrity gate instead of loosening
+  it to a marker-only check.
+- **Release state**: `v0.7.170` was pushed but never published because CI
+  stopped before packaging. Diggy's publication authorization still applies;
+  the corrected release is versioned as `v0.7.171` and must pass local checks,
+  packaging, GitHub Actions, uploaded assets, and the public updater manifest
+  before being called live.
+- **Preserved state**: candidate launch logs and the dirty pinned
+  `vencord-src-pinned` checkout remain untracked and untouched. The isolated
+  candidate theme-parity gap remains separate from this release.
+- **Best next step**: run the full local test/build/package gates, stage only
+  the verifier, version, release note, and continuity changes, push `main` and
+  tag `v0.7.171`, then verify the public release and updater manifest.

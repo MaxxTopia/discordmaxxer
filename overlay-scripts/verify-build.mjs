@@ -162,14 +162,15 @@ if (!existsSync(overlaySourceRoot)) {
         fail(`safe attachment-image menu is incomplete: missing ${missingSafeImageMenuMarkers.join(", ")}`);
     }
 
-    const imageNormalizationMarkers = [
-        "Discordmaxxer: normalize attachment image through Chromium before clipboard.",
-        "Discordmaxxer: normalize legacy image clipboard bytes through Chromium."
-    ];
-    const hasImageNormalizationMarker = imageNormalizationMarkers.some(marker => webContextMenusSource.includes(marker));
-    const hasChromiumImageNormalization = webContextMenusSource.includes("const bitmap = await createImageBitmap(imageData);") &&
+    const hasCurrentImageNormalization = webContextMenusSource.includes(
+        "Discordmaxxer: normalize attachment image through Chromium before clipboard."
+    ) && webContextMenusSource.includes("const bitmap = await createImageBitmap(downloadedImage);") &&
         webContextMenusSource.includes('"image/png"');
-    if (hasImageNormalizationMarker && hasChromiumImageNormalization) {
+    const hasLegacyImageNormalization = webContextMenusSource.includes(
+        "Discordmaxxer: normalize legacy image clipboard bytes through Chromium."
+    ) && webContextMenusSource.includes("const bitmap = await createImageBitmap(imageData);") &&
+        webContextMenusSource.includes('"image/png"');
+    if (hasCurrentImageNormalization || hasLegacyImageNormalization) {
         ok("web Copy Image normalizes Discord attachments through Chromium before native clipboard handoff");
     } else {
         fail("web Copy Image is missing the Chromium-to-PNG normalization required for modern Discord image formats");
