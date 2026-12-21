@@ -308,47 +308,63 @@ function imageMenu(url: string, actions: ImageMenuActions) {
     );
 }
 
+async function normalizeImageToPng(imageData: Blob): Promise<Blob> {
+    // Discord's CDN can return a browser-decodable image with an inaccurate or
+    // non-PNG MIME header. Electron's nativeImage decoder is stricter. Decode
+    // through Chromium first, then hand the main process a deterministic PNG.
+    const bitmap = await createImageBitmap(imageData);
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas context unavailable");
+        context.drawImage(bitmap, 0, 0);
+        return await new Promise<Blob>((resolve, reject) => {
+            canvas.toBlob(data => data ? resolve(data) : reject(new Error("PNG conversion failed")), "image/png");
+        });
+    } finally {
+        bitmap.close();
+    }
+}
+
 async function copyImage(url: string) {
-    // Use the desktop bridge before doing any renderer work. The main process
-    // owns the OS clipboard and is not affected if the user tabs away while
-    // Discord is still fetching or decoding the attachment.
+    // Fetch and normalize in the renderer first. This keeps the path reliable
+    // when the user tabs away immediately after clicking Copy Image and avoids
+    // asking Electron's stricter native decoder to interpret WebP/AVIF or a
+    // mislabeled CDN response.
     const nativeClipboards = [
         (globalThis as any).VesktopNative?.clipboard,
         (globalThis as any).DiscordNative?.clipboard
     ];
     let nativeClipboardError: unknown;
-    for (const nativeClipboard of nativeClipboards) {
-        if (typeof nativeClipboard?.copyImage !== "function") continue;
-        try {
-            await nativeClipboard.copyImage(url);
-            return;
-        } catch (error) {
-            nativeClipboardError = error;
-            console.warn("[Discordmaxxer] Native URL image clipboard bridge failed", error);
+    let imageData: Blob;
+    try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+        const downloadedImage = await response.blob();
+        if (!downloadedImage || downloadedImage.size === 0) throw new Error("Image response was empty");
+        imageData = await normalizeImageToPng(downloadedImage);
+    } catch (rendererError) {
+        // Keep a compatibility fallback for environments where the renderer
+        // cannot fetch a CDN attachment because of a transient/CORS failure.
+        // It is deliberately last: the normalized PNG path is the reliable
+        // path for Discord's modern image formats.
+        for (const nativeClipboard of nativeClipboards) {
+            if (typeof nativeClipboard?.copyImage !== "function") continue;
+            try {
+                await nativeClipboard.copyImage(url);
+                return;
+            } catch (error) {
+                nativeClipboardError = error;
+                console.warn("[Discordmaxxer] Native URL image clipboard bridge failed", error);
+            }
         }
-    }
-
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Image request failed (${response.status})`);
-
-    let imageData = await response.blob();
-    if (!imageData || imageData.size === 0) throw new Error("Image response was empty");
-
-    if (imageData.type !== "image/png") {
-        const bitmap = await createImageBitmap(imageData);
-        try {
-            const canvas = document.createElement("canvas");
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const context = canvas.getContext("2d");
-            if (!context) throw new Error("Canvas context unavailable");
-            context.drawImage(bitmap, 0, 0);
-            imageData = await new Promise<Blob>((resolve, reject) => {
-                canvas.toBlob(data => data ? resolve(data) : reject(new Error("PNG conversion failed")), "image/png");
-            });
-        } finally {
-            bitmap.close();
-        }
+        throw rendererError instanceof Error
+            ? rendererError
+            : nativeClipboardError instanceof Error
+              ? nativeClipboardError
+              : new Error("Image normalization failed");
     }
 
     // Prefer Discord/Vesktop's native bridge so the result is a real image

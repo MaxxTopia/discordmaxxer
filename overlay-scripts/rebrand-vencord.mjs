@@ -2823,7 +2823,7 @@ const PATCHES = [
         file: "src/plugins/webContextMenus.web/index.ts",
         allowOnStable: true,
         marker: "Discordmaxxer: enforce image-only copy semantics.",
-        alreadyAppliedWhen: content => content.includes("Discordmaxxer: enforce image-only copy semantics.") && content.includes("await VesktopNative.clipboard.copyImage(url);"),
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: enforce image-only copy semantics."),
         find:
             "    async copyImage(url: string) {\n" +
             "        url = fixImageUrl(url);\n\n" +
@@ -2857,33 +2857,25 @@ const PATCHES = [
             "    async copyImage(url: string) {\n" +
             "        try {\n" +
             "            url = fixImageUrl(url);\n" +
-            "            if (IS_VESKTOP && VesktopNative.clipboard) {\n" +
-            "                try {\n" +
-            "                    await VesktopNative.clipboard.copyImage(url);\n" +
-            "                    return;\n" +
-            "                } catch (nativeUrlError) {\n" +
-            "                    console.warn(\"[Discordmaxxer] native URL image clipboard bridge failed\", nativeUrlError);\n" +
-            "                }\n" +
-            "            }\n" +
-            "            const response = await fetch(url);\n" +
+            "            const response = await fetch(url, { cache: \"no-store\" });\n" +
             "            if (!response.ok) throw new Error(`Image request failed (${response.status})`);\n" +
-            "            let imageData = await response.blob();\n" +
-            "            if (!imageData || imageData.size === 0) throw new Error(\"Image response was empty\");\n" +
-            "            if (imageData.type !== \"image/png\") {\n" +
-            "                const bitmap = await createImageBitmap(imageData);\n" +
-            "                try {\n" +
-            "                    const canvas = document.createElement(\"canvas\");\n" +
-            "                    canvas.width = bitmap.width;\n" +
-            "                    canvas.height = bitmap.height;\n" +
-            "                    const context = canvas.getContext(\"2d\");\n" +
-            "                    if (!context) throw new Error(\"Canvas context unavailable\");\n" +
-            "                    context.drawImage(bitmap, 0, 0);\n" +
-            "                    imageData = await new Promise<Blob>((resolve, reject) => {\n" +
-            "                        canvas.toBlob(data => data ? resolve(data) : reject(new Error(\"PNG conversion failed\")), \"image/png\");\n" +
-            "                    });\n" +
-            "                } finally {\n" +
-            "                    bitmap.close();\n" +
-            "                }\n" +
+            "            const downloadedImage = await response.blob();\n" +
+            "            if (!downloadedImage || downloadedImage.size === 0) throw new Error(\"Image response was empty\");\n" +
+            "            // Discordmaxxer: normalize attachment image through Chromium before clipboard.\n" +
+            "            const bitmap = await createImageBitmap(downloadedImage);\n" +
+            "            let imageData: Blob;\n" +
+            "            try {\n" +
+            "                const canvas = document.createElement(\"canvas\");\n" +
+            "                canvas.width = bitmap.width;\n" +
+            "                canvas.height = bitmap.height;\n" +
+            "                const context = canvas.getContext(\"2d\");\n" +
+            "                if (!context) throw new Error(\"Canvas context unavailable\");\n" +
+            "                context.drawImage(bitmap, 0, 0);\n" +
+            "                imageData = await new Promise<Blob>((resolve, reject) => {\n" +
+            "                    canvas.toBlob(data => data ? resolve(data) : reject(new Error(\"PNG conversion failed\")), \"image/png\");\n" +
+            "                });\n" +
+            "            } finally {\n" +
+            "                bitmap.close();\n" +
             "            }\n" +
             "            if (IS_VESKTOP && VesktopNative.clipboard) {\n" +
             "                try {\n" +
@@ -2895,9 +2887,45 @@ const PATCHES = [
             "            }\n" +
             "            await navigator.clipboard.write([new ClipboardItem({ \"image/png\": imageData })]);\n" +
             "        } catch (error) {\n" +
+            "            if (IS_VESKTOP && VesktopNative.clipboard) {\n" +
+            "                try {\n" +
+            "                    await VesktopNative.clipboard.copyImage(url);\n" +
+            "                    return;\n" +
+            "                } catch (nativeUrlError) {\n" +
+            "                    console.warn(\"[Discordmaxxer] native URL image clipboard bridge failed\", nativeUrlError);\n" +
+            "                }\n" +
+            "            }\n" +
             "            console.error(\"[Discordmaxxer] copy image failed; no image was copied\", error);\n" +
             "        }\n" +
             "    },"
+    },
+    {
+        file: "src/plugins/webContextMenus.web/index.ts",
+        allowOnStable: true,
+        marker: "Discordmaxxer: normalize legacy image clipboard bytes through Chromium.",
+        alreadyAppliedWhen: content => content.includes("Discordmaxxer: normalize legacy image clipboard bytes through Chromium."),
+        obsoleteWhen: content => content.includes("Discordmaxxer: normalize attachment image through Chromium before clipboard."),
+        find:
+            "            let imageData = await response.blob();\n" +
+            "            if (!imageData || imageData.size === 0) throw new Error(\"Image response was empty\");\n",
+        replace:
+            "            let imageData = await response.blob();\n" +
+            "            if (!imageData || imageData.size === 0) throw new Error(\"Image response was empty\");\n" +
+            "            // Discordmaxxer: normalize legacy image clipboard bytes through Chromium.\n" +
+            "            const bitmap = await createImageBitmap(imageData);\n" +
+            "            try {\n" +
+            "                const canvas = document.createElement(\"canvas\");\n" +
+            "                canvas.width = bitmap.width;\n" +
+            "                canvas.height = bitmap.height;\n" +
+            "                const context = canvas.getContext(\"2d\");\n" +
+            "                if (!context) throw new Error(\"Canvas context unavailable\");\n" +
+            "                context.drawImage(bitmap, 0, 0);\n" +
+            "                imageData = await new Promise<Blob>((resolve, reject) => {\n" +
+            "                    canvas.toBlob(data => data ? resolve(data) : reject(new Error(\"PNG conversion failed\")), \"image/png\");\n" +
+            "                });\n" +
+            "            } finally {\n" +
+            "                bitmap.close();\n" +
+            "            }\n"
     },
     // WebKeybinds: do not steal a key already claimed by Discord, an IME, or
     // text editing controls. Ctrl+Tab is explicitly prevented because the
@@ -6047,6 +6075,8 @@ for (const p of PATCHES) {
         p.marker !== "Discordmaxxer: define targeted native composer dispatch v5." &&
         p.marker !== "Discordmaxxer: enable desktop native composer patches v5." &&
         p.marker !== "Discordmaxxer: normalize route-only composer to targeted native listener v5." &&
+        p.marker !== "Discordmaxxer: enforce image-only copy semantics." &&
+        p.marker !== "Discordmaxxer: normalize legacy image clipboard bytes through Chromium." &&
         !p.marker?.includes("selected-message copy")
     ) {
         skipped++;

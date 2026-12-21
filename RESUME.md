@@ -7958,3 +7958,55 @@ Release/proof boundary:
   focused acceptance pass for selected text copy, image copy, screen-share
   video/audio, and the already accepted candidate behaviors. Keep the release
   live unless that real-device pass finds a regression.
+
+## 2026-12-20 - image Copy Image candidate acceptance
+
+- **Scope**: close the remaining runtime gate for Discord image clipboard
+  copying after the installed build showed `Could not copy the image to the
+  clipboard`.
+- **Fix**: the renderer now decodes Discord attachments through Chromium and
+  normalizes them to PNG before handing bytes to Electron's native clipboard;
+  the browser clipboard path uses the same normalized PNG and the native URL
+  bridge is only a last-resort fallback.
+- **Verification**: `pnpm test`, strict pinned overlay generation,
+  `pnpm build`, and `node overlay-scripts/verify-build.mjs` passed. Diggy
+  tested the repaired candidate and confirmed the image copied successfully on
+  the first try.
+- **Release state**: the candidate contains the fix; public v0.7.169 remains
+  unchanged. No new release was published in this turn.
+- **Best next step**: if Diggy approves, package and publish this focused
+  image-clipboard repair, then verify the public updater and a fresh installed
+  copy on the target PC.
+
+## 2026-12-20 - candidate theme parity diagnosis
+
+- **Scope**: explain why the image-copy candidate did not show Diggy's normal
+  Discordmaxxer theme.
+- **Observed cause**: the candidate was intentionally launched with the
+  isolated `DiscordmaxxerReleasePreview-Codex` profile. Its theme CSS file is
+  present, but its Vencord `enabledThemes` setting is empty. The installed
+  profile has `NotAnotherAnimeTheme.theme.css` enabled and also has different
+  appearance/plugin settings.
+- **Conclusion**: this is not caused by the image clipboard repair. The repair
+  only normalizes attachment bytes to PNG; it does not touch theme loading.
+  It is a preview-profile parity gap: the candidate is functionally isolated,
+  but not appearance-equivalent to the installed profile.
+- **Release state**: public v0.7.169 is unchanged. Image-copy candidate proof
+  passed; candidate theme parity is not yet verified.
+- **Decision**: do not copy a user's personal profile into the public client.
+  The isolated preview profile is a local test-harness concern; the image-copy
+  repair is independent and can be released without changing end-user theme
+  state.
+
+## 2026-12-20 - v0.7.170 release preparation
+
+- **Scope**: publish the verified image-copy repair as a focused maintenance
+  release. The candidate theme-parity diagnosis remains documented as a local
+  preview issue and is intentionally excluded from the public client.
+- **Release state**: Diggy explicitly authorized publication. Version and
+  release notes are prepared for `v0.7.170`; only the intended source,
+  continuity, and release-note files will be staged. Candidate logs and the
+  local pinned Vencord checkout remain preserved and unstaged.
+- **Verification gate**: rerun tests, strict pinned overlay verification,
+  build, and both local packaging smoke checks before pushing `main` and the
+  `v0.7.170` tag. Then verify the GitHub release assets and updater manifest.

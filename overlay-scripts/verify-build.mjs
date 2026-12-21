@@ -162,6 +162,31 @@ if (!existsSync(overlaySourceRoot)) {
         fail(`safe attachment-image menu is incomplete: missing ${missingSafeImageMenuMarkers.join(", ")}`);
     }
 
+    const imageNormalizationMarkers = [
+        "Discordmaxxer: normalize attachment image through Chromium before clipboard.",
+        "Discordmaxxer: normalize legacy image clipboard bytes through Chromium."
+    ];
+    const hasImageNormalizationMarker = imageNormalizationMarkers.some(marker => webContextMenusSource.includes(marker));
+    const hasChromiumImageNormalization = webContextMenusSource.includes("const bitmap = await createImageBitmap(imageData);") &&
+        webContextMenusSource.includes('"image/png"');
+    if (hasImageNormalizationMarker && hasChromiumImageNormalization) {
+        ok("web Copy Image normalizes Discord attachments through Chromium before native clipboard handoff");
+    } else {
+        fail("web Copy Image is missing the Chromium-to-PNG normalization required for modern Discord image formats");
+    }
+
+    const pluginImageNormalizationMarkers = [
+        "async function normalizeImageToPng(imageData: Blob): Promise<Blob>",
+        "imageData = await normalizeImageToPng(downloadedImage)",
+        'fetch(url, { cache: "no-store" })'
+    ];
+    const missingPluginImageNormalizationMarkers = pluginImageNormalizationMarkers.filter(marker => !dmImageContextSource.includes(marker));
+    if (missingPluginImageNormalizationMarkers.length === 0) {
+        ok("required desktop image menu normalizes renderer-fetched images before clipboard handoff");
+    } else {
+        fail(`required desktop image menu is missing image normalization: ${missingPluginImageNormalizationMarkers.join(", ")}`);
+    }
+
     const desktopImageMenuMarkers = [
         'name: "DMImageContext"',
         "required: true",
