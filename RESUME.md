@@ -8034,3 +8034,28 @@ Release/proof boundary:
 - **Best next step**: run the full local test/build/package gates, stage only
   the verifier, version, release note, and continuity changes, push `main` and
   tag `v0.7.171`, then verify the public release and updater manifest.
+
+## 2026-12-22 - Maxxbot upstream-alert delivery hardening
+
+- **Scope**: make the Discordmaxxer upstream-drift DM alert prove delivery
+  instead of reporting success for any curl invocation. This is limited to the
+  alert mechanism; no Discord message was sent from this worktree.
+- **Fix**: `scripts/notify-maxx.sh` now validates the Discord HTTP status,
+  response IDs, and required tools. `MAXX_BOT_REQUIRED=1` makes a missing or
+  rejected alert fail the caller; the default remains optional/nonfatal for
+  release and auto-rebump notification paths. The upstream-watch workflow now
+  opts into required mode so a drift run cannot be green while its maintainer
+  alert silently failed.
+- **Verification**: Bash syntax check, optional/required missing-token checks,
+  mocked channel-open and message-send success, and mocked Discord rejection
+  checks passed. The temporary mock binaries were removed. `git diff --check`
+  is clean.
+- **Release state**: local isolated worktree only, based on `origin/main` at
+  `fec08e6`/`v0.7.171`. No commit, push, workflow dispatch, secret change, or
+  live Maxxbot DM has been made. The canonical dirty worktree was untouched.
+- **Risk**: this improves visibility and failure handling; it does not prove
+  that the configured bot token exists or that Diggy's Discord client displays
+  the DM until a real upstream-watch run is authorized and observed.
+- **Best next step**: review this focused diff, then explicitly authorize a
+  push/dispatch if you want the real GitHub workflow and recipient-side DM
+  verification. Do not treat the local mock as live delivery proof.

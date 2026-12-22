@@ -162,6 +162,9 @@ jobs:
               shell: bash
               env:
                   MAXX_BOT_TOKEN: ${{ secrets.MAXX_BOT_TOKEN }}
+                  # This alert exists to wake the maintainer; a missing or
+                  # rejected DM must make the workflow visibly fail.
+                  MAXX_BOT_REQUIRED: "1"
                   SUMMARY: ${{ steps.cmp.outputs.summary }}
                   ISSUE_URL: ${{ steps.track.outputs.issue_url }}
               run: |
