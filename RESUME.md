@@ -8050,12 +8050,21 @@ Release/proof boundary:
   mocked channel-open and message-send success, and mocked Discord rejection
   checks passed. The temporary mock binaries were removed. `git diff --check`
   is clean.
-- **Release state**: local isolated worktree only, based on `origin/main` at
-  `fec08e6`/`v0.7.171`. No commit, push, workflow dispatch, secret change, or
-  live Maxxbot DM has been made. The canonical dirty worktree was untouched.
+- **Release state**: the focused source change was committed as `60612fc` and
+  pushed to `origin/main`. This is an operational workflow/script fix, not a
+  Discord client binary release, so no installer version or public release tag
+  was created; the shipped client remains `v0.7.171`. The canonical dirty
+  worktree was untouched.
+- **Build/CI state**: the strict overlay, bundle verifier, and directory
+  packaging gates passed in the isolated worktree. The local `pnpm test` and
+  GitHub test run `50948645464` still fail on the same pre-existing unrelated
+  TypeScript errors in `src/main/ipc.ts` (`Clipboard.writeImage`) and
+  `src/renderer/components/settings/UserAssets.tsx` (`ToastData`); neither file
+  changed in this fix.
 - **Risk**: this improves visibility and failure handling; it does not prove
   that the configured bot token exists or that Diggy's Discord client displays
-  the DM until a real upstream-watch run is authorized and observed.
-- **Best next step**: review this focused diff, then explicitly authorize a
-  push/dispatch if you want the real GitHub workflow and recipient-side DM
-  verification. Do not treat the local mock as live delivery proof.
+  the DM until a real scheduled or explicitly authorized upstream-watch run is
+  observed. No workflow dispatch, secret change, or live Maxxbot DM was made.
+- **Best next step**: observe the next authorized/scheduled upstream-watch run
+  and confirm the DM arrives; also confirm a bad token makes the required step
+  fail. Do not treat the local mock as live recipient delivery proof.
