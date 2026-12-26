@@ -1,6 +1,6 @@
 # Discordmaxxer — RESUME
 
-## 2026-12-26 — startup splash focus fix queued for v0.7.173
+## 2026-12-26 — v0.7.173 startup splash focus fix published
 
 - Scope: keep the branded Discordmaxxer splash visible until the existing
   renderer-health probe sees a usable Discord surface, without trapping the
@@ -25,10 +25,27 @@
   `package:win` all passed. The packaged v0.7.173 binary reported its own
   user-agent and `validate-all --skip badge` passed inventory, visual, hotkey,
   and mass-delete phases.
-- Release state: v0.7.173 is reviewed and packaged in this isolated worktree,
-  but is not committed, pushed, tagged, or published yet. After publication,
-  verify the GitHub Release installer and `latest.yml`, then perform the
-  installed-client splash/Alt+Tab acceptance check.
+- Release state: commit `ba0e203` is on `origin/main`, tag `v0.7.173` is
+  pushed, and the GitHub Release is non-draft/non-prerelease at
+  `https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.173`.
+  Release workflow `52008250993` passed the pinned overlay, build, artifact
+  verification, Electron Builder, release-note, and Maxxtopia notification
+  steps. The published assets include the Windows installer, blockmap, x64
+  and arm64 ZIPs, and `latest.yml`; the public updater manifest reports
+  `version: 0.7.173` and points to `Discordmaxxer-Setup-0.7.173.exe`.
+- Local runtime proof is complete for the packaged `dist\\win-unpacked`
+  candidate: it reported `discordmaxxer/0.7.173` and
+  `validate-all --skip badge` passed inventory, visual, hotkey, and
+  mass-delete phases. This does not replace installed-client acceptance.
+- User test owed: install/update to the published v0.7.173 build and confirm
+  the branded purple splash remains visible until Discord is ready. While it
+  loads, Alt+Tab or click another application; that application must stay in
+  front. When Discordmaxxer finishes in the background, it must not steal
+  focus, and it should maximize only when the user actually switches back to
+  it.
+- Best next step: perform that installed-client acceptance check using the
+  published installer or updater, then report whether the splash duration and
+  focus behavior feel correct before the next release.
 
 ## 2026-12-19 — selected-text context menu retest after reload
 
