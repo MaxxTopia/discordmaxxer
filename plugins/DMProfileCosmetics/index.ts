@@ -402,6 +402,7 @@ const CONTROL_LIMIT = 7;
 const SURFACE_MARKER = "data-dm-profile-cosmetics";
 const EFFECT_LAYER_MARKER = "data-dm-profile-effect-layer";
 const CONTROL_GROUP_MARKER = "data-dm-profile-control-group";
+const ACCOUNT_POPOUT_SELECTOR = '[class*="accountPopout"][role="dialog"]';
 const PROFILE_SKIN_VARIABLES = [
     "--dm-profile-skin-primary",
     "--dm-profile-skin-secondary",
@@ -695,7 +696,19 @@ function nativeCosmeticsPresent(surface: HTMLElement): boolean {
     }
 }
 
+function isAccountPopoutSurface(element: HTMLElement): boolean {
+    return element.matches(ACCOUNT_POPOUT_SELECTOR) || Boolean(element.closest(ACCOUNT_POPOUT_SELECTOR));
+}
+
 function reconcileSurface(surface: HTMLElement): void {
+    // The account popout is Discord's profile surface, not a DMWidget card.
+    // Do not mark it as a cosmetics surface: the old markers were the source
+    // of the extra frames, opaque groups, accent rails, and hover fills.
+    if (isAccountPopoutSurface(surface)) {
+        removeOwnedMarkers(surface);
+        return;
+    }
+
     // Keep the existing layer node when a profile subtree changes. Recreating
     // it on every Discord child commit would add needless DOM churn and would
     // wake this observer again for no visual benefit.
@@ -1068,6 +1081,61 @@ function buildCss(): string {
         [data-dm-profile-control]:focus-visible {
             outline: 2px solid color-mix(in srgb, var(--dm-control-accent) 72%, white);
             outline-offset: 2px;
+        }
+
+        /* The account popout owns a continuous profile gradient. Keep this
+         * reset narrowly scoped to the dialog so the dock button can retain
+         * its widget skin without turning the open dialog into nested cards. */
+        ${ACCOUNT_POPOUT_SELECTOR},
+        ${ACCOUNT_POPOUT_SELECTOR} > [class*="user-profile-popout"],
+        ${ACCOUNT_POPOUT_SELECTOR} [class*="menuOverlay"],
+        ${ACCOUNT_POPOUT_SELECTOR} [class*="menuItem"],
+        ${ACCOUNT_POPOUT_SELECTOR} [class*="menuItemInner"],
+        ${ACCOUNT_POPOUT_SELECTOR} [class*="menuItemContent"],
+        ${ACCOUNT_POPOUT_SELECTOR} [class*="editProfileButton"] [class*="button"][class*="primary"],
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-controls-shell="true"],
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-controls-surface="true"],
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control],
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control] > *,
+        ${ACCOUNT_POPOUT_SELECTOR} [${CONTROL_GROUP_MARKER}] {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: 0 !important;
+            outline: 0 !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+        }
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-controls-shell="true"]::before,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-controls-shell="true"]::after,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-controls-surface="true"]::before,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-controls-surface="true"]::after,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control]::before,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control]::after,
+        ${ACCOUNT_POPOUT_SELECTOR} [${CONTROL_GROUP_MARKER}]::before,
+        ${ACCOUNT_POPOUT_SELECTOR} [${CONTROL_GROUP_MARKER}]::after {
+            content: none !important;
+            display: none !important;
+        }
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control] {
+            --dm-control-accent: inherit !important;
+            border-radius: 0 !important;
+            color: inherit !important;
+        }
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control] svg,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control] [class*="icon"] {
+            color: inherit !important;
+            fill: currentColor !important;
+            stroke: currentColor !important;
+        }
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control]:not(:last-child) {
+            box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 18%, transparent) !important;
+        }
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control]:hover,
+        ${ACCOUNT_POPOUT_SELECTOR} [data-dm-profile-control]:focus-visible {
+            background: color-mix(in srgb, white 7%, transparent) !important;
+            border: 0 !important;
+            outline: none !important;
+            box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 18%, transparent) !important;
         }
 
         /* The effect renderer is shared by the real popout layer and the

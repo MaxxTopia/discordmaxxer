@@ -11,6 +11,7 @@ import {
     app,
     BrowserWindow,
     clipboard,
+    ClipboardItem,
     dialog,
     IpcMainInvokeEvent,
     nativeImage,
@@ -259,11 +260,17 @@ handle(IpcEvents.CLIPBOARD_COPY_IMAGE, async (_, payload: string | ArrayBuffer |
     // URL as text/HTML makes paste targets such as ChatGPT and Discord prefer
     // the text flavor and appear to copy nothing. "Copy Image Link" remains
     // the separate action for URL copying.
-    clipboard.writeImage(image);
-    // Electron's writeImage call is synchronous. Do not immediately use
-    // clipboard.readImage as a failure gate: Windows can briefly report an
-    // empty readback while the native clipboard ownership change settles,
-    // even though the image has already been written successfully.
+    // Electron 44+ removed the legacy writeImage helper. Write one explicit
+    // image/png ClipboardItem so the OS clipboard contains the bitmap only,
+    // with no CDN URL or text flavor for paste targets to prefer.
+    const png = image.toPNG();
+    const pngBuffer = new ArrayBuffer(png.byteLength);
+    new Uint8Array(pngBuffer).set(png);
+    await clipboard.write([
+        new ClipboardItem({
+            "image/png": new Blob([pngBuffer], { type: "image/png" })
+        })
+    ]);
 });
 
 function openDebugPage(page: string) {

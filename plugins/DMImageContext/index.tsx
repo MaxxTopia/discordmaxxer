@@ -278,6 +278,37 @@ function attachmentUrlFromTarget(target: EventTarget | null): string | null {
     return null;
 }
 
+function imageFromContextPoint(event: MouseEvent): HTMLImageElement | null {
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null;
+
+    // The Vencord image zoom surface intentionally uses pointer-events:none on
+    // its full-screen <img>. Discord can also leave an opacity:0 carousel layer
+    // above it. In that state event.target is the overlay, even though the
+    // visible image is still the attachment the user right-clicked.
+    const candidates = Array.from(document.querySelectorAll<HTMLImageElement>("img"))
+        .filter(image => {
+            const rect = image.getBoundingClientRect();
+            const style = getComputedStyle(image);
+            if (rect.width <= 1 || rect.height <= 1) return false;
+            if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+            if (event.clientX < rect.left || event.clientX > rect.right) return false;
+            if (event.clientY < rect.top || event.clientY > rect.bottom) return false;
+
+            return [image.currentSrc, image.src, image.getAttribute("data-src")]
+                .some(candidate => Boolean(candidate && isDiscordAttachmentUrl(candidate)));
+        });
+
+    return candidates.find(image => /vc-imgzoom-image/i.test(image.className)) ?? candidates[0] ?? null;
+}
+
+function attachmentUrlFromContextEvent(event: MouseEvent): string | null {
+    const directUrl = attachmentUrlFromTarget(event.target);
+    if (directUrl) return directUrl;
+
+    const pointImage = imageFromContextPoint(event);
+    return pointImage ? attachmentUrlFromTarget(pointImage) : null;
+}
+
 function imageMenu(url: string, actions: ImageMenuActions) {
     const MenuComponent = (Menu as any)?.Menu;
     const MenuItem = (Menu as any)?.MenuItem;
@@ -436,7 +467,7 @@ export default definePlugin({
         };
 
         imageContextMenuHandler = event => {
-            const url = attachmentUrlFromTarget(event.target);
+            const url = attachmentUrlFromContextEvent(event);
             if (!url) return;
 
             // Capture before Discord's own window handler. This event is only

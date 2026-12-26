@@ -6019,9 +6019,20 @@ function isOpenDiscordConversationRow(element: HTMLElement): boolean {
     return activeDiscordConversationRow() === element;
 }
 
-function isDiscordAccountPanel(element: HTMLElement): boolean {
+function isDiscordAccountButtonSurface(element: HTMLElement): boolean {
     const className = typeof element.className === "string" ? element.className : "";
-    return /accountPopoutButtonWrapper/i.test(className);
+    return /accountPopoutButtonWrapper/i.test(className) && element.getAttribute("role") !== "dialog";
+}
+
+const ACCOUNT_POPOUT_DIALOG_SELECTOR = '[role="dialog"][class*="accountPopout" i]';
+
+function isDiscordAccountPopoutDialog(element: Element | null): boolean {
+    if (!element) return false;
+    try {
+        return element.matches(ACCOUNT_POPOUT_DIALOG_SELECTOR) || Boolean(element.closest(ACCOUNT_POPOUT_DIALOG_SELECTOR));
+    } catch {
+        return false;
+    }
 }
 
 function isOpenDiscordConversationHeader(element: HTMLElement): boolean {
@@ -6150,7 +6161,7 @@ function discordSurfaceSkinTarget(element: HTMLElement): boolean {
     if (isDiscordMessageLike(element)) return false;
     return (
         isOpenDiscordConversationRow(element) ||
-        isDiscordAccountPanel(element) ||
+        isDiscordAccountButtonSurface(element) ||
         isOpenDiscordConversationHeader(element)
     );
 }
@@ -6160,7 +6171,7 @@ function discordSurfaceSkinBlocked(element: HTMLElement): boolean {
     const className = typeof element.className === "string" ? element.className : "";
     const role = element.getAttribute("role") ?? "";
     if (isDiscordChannelRow(element)) return !isOpenDiscordConversationRow(element);
-    if (isDiscordAccountPanel(element) || isOpenDiscordConversationHeader(element)) return false;
+    if (isDiscordAccountButtonSurface(element) || isOpenDiscordConversationHeader(element)) return false;
     if (/peopleListItem/i.test(className)) return true;
     // Active Now is a Discord card, but it is not one of the user's attached
     // widget cards. Keep it out of both the lightweight and full-card paths.
@@ -6178,7 +6189,7 @@ function discordSurfaceSkinBlocked(element: HTMLElement): boolean {
 }
 
 function discordSurfaceSkinPriority(element: HTMLElement): number {
-    if (isDiscordAccountPanel(element)) return 4;
+    if (isDiscordAccountButtonSurface(element)) return 4;
     if (isOpenDiscordConversationHeader(element)) return 3;
     if (isOpenDiscordConversationRow(element)) return 2;
     return 1;
@@ -7041,6 +7052,11 @@ function profileNativeSectionText(element: HTMLElement): string {
 }
 
 function findProfileNativeSectionRoot(surface: HTMLElement, kind: ProfileNativeSectionKind): HTMLElement | null {
+    // The account dialog still owns the Discordmaxxer Playing card, but its
+    // native Checkpoint/Badges/Orbs rows must remain on the profile gradient.
+    // Keep the widget skin on the dock/card path and exclude only these native
+    // account sections from the framed profile-section renderer.
+    if (isDiscordAccountPopoutDialog(surface)) return null;
     if (!visibleWidgetSkinProfileSurface(surface)) return null;
     const surfaceRect = surface.getBoundingClientRect();
     const surfaceArea = Math.max(1, surfaceRect.width * surfaceRect.height);
@@ -7093,6 +7109,7 @@ function scanVisibleProfileNativeSections(
     const seen = new Set<HTMLElement>();
     let applied = 0;
     for (const surface of surfaces) {
+        if (isDiscordAccountPopoutDialog(surface)) continue;
         if (!widgetSurfaceLooksProfileOwned(surface) || !visibleWidgetSkinProfileSurface(surface)) continue;
         const effectiveActive = widgetStylesForSurface(localActive, surface);
         const preset = selectedSurfacePreset(effectiveActive);

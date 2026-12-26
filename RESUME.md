@@ -8068,3 +8068,47 @@ Release/proof boundary:
 - **Best next step**: observe the next authorized/scheduled upstream-watch run
   and confirm the DM arrives; also confirm a bad token makes the required step
   fail. Do not treat the local mock as live recipient delivery proof.
+
+## 2026-12-25 - v0.7.172 account popout and image clipboard release
+
+- **Scope**: restore the account dock widget skin without framing Discord's
+  native account popout, and make `Copy Image` reliable for inline attachments
+  and the opened image lightbox.
+- **Source fixes**:
+  - `plugins/DMWidget/index.tsx` now targets the dock's
+    `accountPopoutButtonWrapper` separately and excludes only native account
+    dialog sections from the custom profile-section renderer. The dock and
+    `Playing` widget skin remain enabled.
+  - `plugins/DMProfileCosmetics/index.ts` fails closed for
+    `[class*="accountPopout"][role="dialog"]` and applies one tightly scoped
+    transparent-row reset with a single subtle divider and low-opacity hover.
+  - `plugins/DMImageContext/index.tsx` resolves visible Discord attachment
+    images by viewport point when Discord's lightbox leaves the zoom image
+    `pointer-events: none` under an opacity-zero carousel layer.
+  - `src/main/ipc.ts` replaces removed Electron `clipboard.writeImage` with an
+    image-only `ClipboardItem` containing `image/png` bytes.
+  - `src/renderer/components/settings/UserAssets.tsx` uses the current
+    `ToastData` shape for the existing failure toast.
+- **Verification**: `pnpm test`, strict pinned Vencord overlay, build
+  verifier, `pnpm package:dir`, and `pnpm package:win` passed. In the rebuilt
+  source candidate, the dock exposed `data-dm-widget-surface-skin=emberProtocol`
+  and the `Playing` card kept its widget skin; the account dialog and native
+  `Checkpoint`, `Badges`, `0 Orbs`, and `Your Status` rows computed to
+  transparent backgrounds with no borders or shadows and no native-section
+  markers. Real pointer right-clicks rendered `Copy Image` in both inline and
+  lightbox menus. The menu action produced a Windows clipboard bitmap with
+  `ContainsImage=True` and PNG raw format.
+- **Release state**: source commit and the `v0.7.172` tag are pending in this
+  isolated release worktree. The canonical worktree remains dirty and is not
+  part of this release. Builder output is unsigned because no code-signing
+  certificate is configured; the optional `@vencord/venmic` dependency remains
+  absent. The standalone packaged validator was blocked by the fresh package
+  profile's first-launch page; source-candidate runtime proof is complete.
+- **Diggy-owed acceptance**: after updating, open the account popout while
+  Playlistmaxxing is both running and stopped; confirm the dock skin, seamless
+  gradient, transparent rows, and lower actions. Right-click a real PNG/JPG
+  inline and in the lightbox, choose `Copy Image`, and paste into Paint or
+  Discord to confirm the bitmap arrives.
+- **Best next step**: stage only the intended release files, commit, push
+  `main`, tag `v0.7.172`, monitor the release workflow, and verify the public
+  updater manifest and assets.
