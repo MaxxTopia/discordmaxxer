@@ -37,7 +37,6 @@ import { sendRendererCommand } from "./ipcCommands";
 import { Settings, State, VencordSettings } from "./settings";
 import {
     closeStartupRecovery,
-    coverStartupWindow,
     createSplashWindow,
     registerStartupRecoveryHandlers,
     showStartupRecovery,
@@ -111,6 +110,42 @@ let runtimeSurfaceTimer: ReturnType<typeof setInterval> | null = null;
 let startupRendererSchedulingLogged = false;
 let automaticGpuFallbackTriggered = false;
 let automaticGpuFallbackConfirmed = false;
+let startupFocusTracking = false;
+let startupFocusWasLost = false;
+
+function recordStartupWindowBlur() {
+    if (startupFocusTracking) startupFocusWasLost = true;
+}
+
+function showMainWindowAfterStartup(forceInactive = false) {
+    if (!mainWin || mainWin.isDestroyed()) return false;
+
+    const showInactive = forceInactive || (startupFocusWasLost && !BrowserWindow.getFocusedWindow());
+    startupFocusTracking = false;
+
+    if (showInactive) {
+        mainWin.showInactive();
+    } else {
+        mainWin.show();
+        mainWin.focus();
+    }
+
+    return showInactive;
+}
+
+function maximizeMainWindowAfterStartup(showInactive: boolean) {
+    if (!mainWin || mainWin.isDestroyed() || !State.store.maximized || isDeckGameMode) return;
+    if (mainWin.isMaximized()) return;
+
+    if (showInactive) {
+        mainWin.once("focus", () => {
+            if (!mainWin || mainWin.isDestroyed() || mainWin.isMaximized()) return;
+            mainWin.maximize();
+        });
+    } else {
+        mainWin.maximize();
+    }
+}
 
 function makeSettingsListenerHelpers<O extends object>(o: SettingsStore<O>) {
     const listeners = new Map<(data: any) => void, PropertyKey>();
@@ -445,23 +480,6 @@ function restoreStartupRendererScheduling() {
     }
 }
 
-function revealMainWindowBehindSplash() {
-    if (CommandLine.values["start-minimized"] || Settings.store.enableSplashScreen === false) return;
-    if (!mainWin || mainWin.isDestroyed()) return;
-
-    try {
-        const wasVisible = mainWin.isVisible();
-        // Showing the Discord window inactive changes the renderer from a
-        // background document to a visible document while Discord finishes
-        // mounting its surface. The branded cover is reasserted both on the
-        // first reveal and on every navigation transition.
-        if (!wasVisible) mainWin.showInactive();
-        if (coverStartupWindow(mainWin) && !wasVisible) recordStartupEvent("startup-renderer-window-revealed");
-    } catch (error) {
-        recordStartupEvent("startup-renderer-window-reveal-error", describeStartupError(error));
-    }
-}
-
 function buildBrowserWindowOptions(): BrowserWindowConstructorOptions {
     const { staticTitle, transparencyOption, enableMenu, customTitleBar, splashTheming, splashBackground } =
         Settings.store;
@@ -531,12 +549,11 @@ function createMainWindow() {
 
     const win = (mainWin = new BrowserWindow(buildBrowserWindowOptions()));
 
-    // Keep the renderer responsive for this bounded startup phase. Chromium
-    // treats a hidden window as background work, so showing it behind the
-    // always-on-top splash lets Discord mount its React surface without
-    // exposing unfinished UI. markStartupReady restores normal idle policy.
+    // Keep the renderer responsive for this bounded startup phase while the
+    // main window remains hidden behind the compact, ordinary splash.
+    // markStartupReady restores normal idle policy after the usable surface is
+    // painted.
     keepStartupRendererResponsive();
-    revealMainWindowBehindSplash();
 
     // Tell Windows which icon belongs to this taskbar identity. BrowserWindow's
     // `icon` option and setIcon() update the window icon, but Windows can keep a
@@ -1237,7 +1254,6 @@ export function loadUrl(uri: string | undefined, resetRetries = true) {
         .then(() => {
             if (attempt !== startupAttempt || startupRecoveryShown) return;
             recordStartupEvent("document-loaded", { attempt, targetUrl });
-            revealMainWindowBehindSplash();
             startRendererProbe(attempt);
         })
         .catch(error => {
@@ -1279,14 +1295,14 @@ function retryUrl(url: string, description: string, error: unknown) {
 
 async function createWindowsInternal() {
     const startMinimized = CommandLine.values["start-minimized"];
+    startupFocusTracking = !startMinimized;
+    startupFocusWasLost = false;
     registerStartupRecovery();
 
     let splash: BrowserWindow | undefined;
     if (Settings.store.enableSplashScreen !== false) {
         splash = createSplashWindow(startMinimized);
-
-        // SteamOS letterboxes and scales it terribly, so just full screen it
-        if (isDeckGameMode) splash.setFullScreen(true);
+        splash.on("blur", recordStartupWindowBlur);
     }
 
     try {
@@ -1305,19 +1321,24 @@ async function createWindowsInternal() {
     }
 
     AppEvents.on("appLoaded", () => {
+        const splashActive = !!splash && !splash.isDestroyed();
+        const showInactive = splashActive && !BrowserWindow.getFocusedWindow();
+
         startupReady = true;
         startupRecoveryShown = false;
         clearStartupWatch();
         closeStartupRecovery();
 
+        startupFocusTracking = false;
+        mainWin?.removeListener("blur", recordStartupWindowBlur);
+        splash?.removeListener("blur", recordStartupWindowBlur);
         try {
             splash?.destroy();
         } catch {}
 
         if (!startMinimized && mainWin && !mainWin.isDestroyed()) {
-            mainWin.show();
-            mainWin.focus();
-            if (State.store.maximized && !isDeckGameMode) mainWin.maximize();
+            const didShowInactive = showMainWindowAfterStartup(showInactive);
+            maximizeMainWindowAfterStartup(didShowInactive);
         }
 
         if (isDeckGameMode) {
@@ -1326,19 +1347,14 @@ async function createWindowsInternal() {
 
             askToApplySteamLayout(mainWin);
         }
-
-        mainWin.once("show", () => {
-            if (State.store.maximized && !mainWin!.isMaximized() && !isDeckGameMode) {
-                mainWin!.maximize();
-            }
-        });
     });
 
     // Register before createMainWindow() starts loadURL(). A cached or very
     // fast packaged load can otherwise emit appLoaded before the splash
-    // handler exists, leaving the splash window permanently on top of a fully
-    // loaded Discord renderer.
+    // handler exists, leaving the splash window open over a fully loaded
+    // Discord renderer.
     mainWin = createMainWindow();
+    mainWin.on("blur", recordStartupWindowBlur);
 
     mainWin.webContents.on("did-fail-load", (_, errorCode, errorDescription, validatedURL, isMainFrame) => {
         if (!isMainFrame || errorCode === -3) return;
@@ -1370,11 +1386,6 @@ async function createWindowsInternal() {
             return;
         }
 
-        // Reassert the opaque startup cover at every navigation commit before
-        // checking the usable app surface. The loadURL promise waits for
-        // every page resource and can otherwise leave the intermediate shell
-        // exposed for too long.
-        revealMainWindowBehindSplash();
         if (!startupReady && !startupRecoveryShown) startRendererProbe(startupAttempt);
     });
 

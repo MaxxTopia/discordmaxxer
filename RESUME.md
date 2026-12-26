@@ -1,5 +1,35 @@
 # Discordmaxxer — RESUME
 
+## 2026-12-26 — startup splash focus fix queued for v0.7.173
+
+- Scope: keep the branded Discordmaxxer splash visible until the existing
+  renderer-health probe sees a usable Discord surface, without trapping the
+  user above other applications or exposing the grey intermediate shell.
+- The full-monitor startup cover was removed from `src/main/splash.ts`.
+  `SplashProps` is now a centered 340x380 transparent, frameless,
+  non-topmost, taskbar-visible, minimizable window with fullscreen and kiosk
+  explicitly disabled. The main window stays hidden during startup instead of
+  being revealed behind a topmost cover.
+- Startup reveal now checks whether another application is focused before
+  destroying the splash, uses `showInactive()` when appropriate, and defers
+  `maximize()` until Discordmaxxer actually receives focus on Windows. Startup
+  blur listeners are removed after the one-time reveal.
+- This clean release worktree is based on `origin/main` v0.7.172 and bumps the
+  package to v0.7.173. The dirty canonical checkout remains untouched and its
+  unrelated WIP is not part of this release.
+- Verification: ESLint passed. TypeScript still reports the three known
+  baseline errors in `src/main/ipc.ts` and `src/renderer/components/settings/UserAssets.tsx`
+  documented for the public line; none is in the startup-splash files. The
+  strict pinned-Vencord overlay passed with `warnings=0`, `pnpm build`,
+  `verify-build.mjs`, the shipped-script ASCII check, `package:dir`, and
+  `package:win` all passed. The packaged v0.7.173 binary reported its own
+  user-agent and `validate-all --skip badge` passed inventory, visual, hotkey,
+  and mass-delete phases.
+- Release state: v0.7.173 is reviewed and packaged in this isolated worktree,
+  but is not committed, pushed, tagged, or published yet. After publication,
+  verify the GitHub Release installer and `latest.yml`, then perform the
+  installed-client splash/Alt+Tab acceptance check.
+
 ## 2026-12-19 — selected-text context menu retest after reload
 
 - **Exact retest**: after rebuilding the isolated candidate and pressing

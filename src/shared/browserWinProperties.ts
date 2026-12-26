@@ -9,10 +9,15 @@ import type { BrowserWindowConstructorOptions } from "electron";
 export const SplashProps: BrowserWindowConstructorOptions = {
     transparent: true,
     frame: false,
-    height: 350,
-    width: 300,
+    height: 380,
+    width: 340,
     center: true,
     resizable: false,
     maximizable: false,
-    alwaysOnTop: true
+    minimizable: true,
+    focusable: true,
+    skipTaskbar: false,
+    alwaysOnTop: false,
+    fullscreen: false,
+    kiosk: false
 };
