@@ -8098,17 +8098,23 @@ Release/proof boundary:
   markers. Real pointer right-clicks rendered `Copy Image` in both inline and
   lightbox menus. The menu action produced a Windows clipboard bitmap with
   `ContainsImage=True` and PNG raw format.
-- **Release state**: source commit and the `v0.7.172` tag are pending in this
-  isolated release worktree. The canonical worktree remains dirty and is not
-  part of this release. Builder output is unsigned because no code-signing
-  certificate is configured; the optional `@vencord/venmic` dependency remains
-  absent. The standalone packaged validator was blocked by the fresh package
-  profile's first-launch page; source-candidate runtime proof is complete.
+- **Release state**: commit `d57f69d` was pushed to `origin/main` and tag
+  `v0.7.172` was pushed at the same commit. GitHub Actions release run
+  `51894609557` completed successfully in 5m23s, and the public release is
+  available at `https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.172`.
+  The release contains the x64 and ARM64 ZIPs, the NSIS installer, its blockmap,
+  and `latest.yml`; the downloaded public manifest reports version `0.7.172`.
+  Builder output is unsigned because no code-signing certificate is configured;
+  the optional `@vencord/venmic` dependency remains absent. The standalone
+  packaged validator was blocked by the fresh package profile's first-launch
+  page; source-candidate runtime proof is complete. The canonical worktree
+  remains dirty and is not part of this release.
 - **Diggy-owed acceptance**: after updating, open the account popout while
   Playlistmaxxing is both running and stopped; confirm the dock skin, seamless
   gradient, transparent rows, and lower actions. Right-click a real PNG/JPG
   inline and in the lightbox, choose `Copy Image`, and paste into Paint or
   Discord to confirm the bitmap arrives.
-- **Best next step**: stage only the intended release files, commit, push
-  `main`, tag `v0.7.172`, monitor the release workflow, and verify the public
-  updater manifest and assets.
+- **Best next step**: Diggy should install/update from the public release and
+  perform the owed account-popout and inline/lightbox bitmap-paste acceptance
+  checks. No further source change is indicated by the completed build and
+  release gates.
