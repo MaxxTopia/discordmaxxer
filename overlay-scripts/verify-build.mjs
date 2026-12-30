@@ -321,10 +321,10 @@ if (!existsSync(overlaySourceRoot)) {
     }
     const pluginManagerSource = readOverlaySource("api/PluginManager.ts");
     if (/DISCORDMAXXER_NATIVE_MENU_IDS\.has\(navId\) && !DISCORDMAXXER_NATIVE_MENU_PATCH_PLUGINS\.has\(name\)/.test(pluginManagerSource) &&
-        /DISCORDMAXXER_NATIVE_MENU_PATCH_PLUGINS = new Set\(\["MessageLogger", "WebContextMenus"\]\)/.test(pluginManagerSource)) {
-        ok("unsafe message/image menu patches stay blocked while MessageLogger history and native desktop menus remain available");
+        /DISCORDMAXXER_NATIVE_MENU_PATCH_PLUGINS = new Set\(\["MessageLogger", "WebContextMenus", "DMImageContext"\]\)/.test(pluginManagerSource)) {
+        ok("unsafe message/image menu patches stay blocked; only additive DMImageContext, MessageLogger, and WebContextMenus patches are allowlisted");
     } else {
-        fail("PluginManager does not preserve the native menu boundary around WebContextMenus");
+        fail("PluginManager does not preserve the native menu boundary around the explicit additive menu patch allowlist");
     }
     const imageZoomSource = readOverlaySource("plugins/imageZoom/index.tsx");
     if (imageZoomSource.includes("Discordmaxxer: preserve native attachment image node.")) {

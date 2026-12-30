@@ -1759,15 +1759,17 @@ const PATCHES = [
     // Keep Discord's stock message/image menus authoritative. Plugin patches
     // for these menu IDs are optional enhancements; one malformed child from
     // any plugin can otherwise take down the renderer after the menu opens.
-    // Reply, forward, reactions, pin, bookmark, and image actions remain the
-    // native Discord actions, while user/guild/channel menus stay extensible.
+    // DMImageContext is the one explicit additive exception: it appends
+    // validated image actions and never replaces Discord's native menu.
+    // Reply, forward, reactions, pin, bookmark, and the rest of the native
+    // message actions remain owned by Discord.
     {
         file: "src/api/PluginManager.ts",
         marker: "Discordmaxxer: preserve native message menus.",
         find: "export const startPlugin = traceFunction(\"startPlugin\", function startPlugin(p: Plugin) {",
         replace:
             "const DISCORDMAXXER_NATIVE_MENU_IDS = new Set([\"message\", \"message-actions\", \"image-context\"]);\n" +
-            "const DISCORDMAXXER_NATIVE_MENU_PATCH_PLUGINS = new Set([\"MessageLogger\", \"WebContextMenus\"]);\n\n" +
+            "const DISCORDMAXXER_NATIVE_MENU_PATCH_PLUGINS = new Set([\"MessageLogger\", \"WebContextMenus\", \"DMImageContext\"]);\n\n" +
             "// Discordmaxxer: preserve native message menus.\n" +
             "export const startPlugin = traceFunction(\"startPlugin\", function startPlugin(p: Plugin) {"
     },
