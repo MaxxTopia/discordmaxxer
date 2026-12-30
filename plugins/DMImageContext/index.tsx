@@ -8,11 +8,10 @@
  * a real Discord attachment image, and leaves ordinary message menus alone.
  */
 
+import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { copyToClipboard } from "@utils/clipboard";
-import { Devs } from "@utils/constants";
-import { createAndAppendStyle } from "@utils/css";
-import definePlugin from "@utils/types";
 import { saveFile } from "@utils/web";
+import definePlugin from "@utils/types";
 import { ContextMenuApi, Menu, React } from "@webpack/common";
 
 import { Toasts } from "../_dm-shared/compat";
@@ -29,69 +28,13 @@ type ImageMenuActions = {
 };
 
 let imageContextMenuHandler: ((event: MouseEvent) => void) | null = null;
-let mediaViewerObserver: MutationObserver | null = null;
-let mediaViewerRefreshTimer: number | null = null;
-let mediaViewerStyle: HTMLStyleElement | null = null;
-let mediaViewerRefreshScheduled = false;
+let imageMenuActions: ImageMenuActions | null = null;
 
-const MEDIA_VIEWER_SELECTOR = [
-    '[role="dialog"]',
-    '[class*="mediaViewer" i]',
-    '[class*="imageModal" i]'
+const MESSAGE_SURFACE_SELECTOR = [
+    "[data-list-item-id^='chat-messages-']",
+    "[id^='chat-messages-']",
+    "[data-message-id]"
 ].join(",");
-const MEDIA_VIEWER_OVERLAY_CLASS = "dm-image-viewer-load-state";
-
-const MEDIA_VIEWER_CSS = `
-    .${MEDIA_VIEWER_OVERLAY_CLASS} {
-        position: fixed;
-        inset: 0;
-        z-index: 10;
-        display: grid;
-        place-items: center;
-        gap: 10px;
-        pointer-events: none;
-        color: #f7f4ff;
-        background: radial-gradient(circle at center, rgba(16, 10, 30, 0.16), rgba(4, 5, 10, 0.18));
-        opacity: 1;
-        transition: opacity 120ms ease, visibility 120ms ease;
-    }
-    .${MEDIA_VIEWER_OVERLAY_CLASS}[data-state="ready"] {
-        opacity: 0;
-        visibility: hidden;
-    }
-    .${MEDIA_VIEWER_OVERLAY_CLASS}[data-state="error"] {
-        background: radial-gradient(circle at center, rgba(40, 12, 50, 0.3), rgba(4, 5, 10, 0.34));
-    }
-    .${MEDIA_VIEWER_OVERLAY_CLASS} .dm-image-viewer-load-card {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 9px;
-        min-width: 150px;
-        padding: 16px 20px;
-        border: 1px solid rgba(226, 91, 255, 0.34);
-        border-radius: 14px;
-        background: rgba(17, 10, 32, 0.86);
-        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.38), 0 0 28px rgba(226, 91, 255, 0.12);
-        font: 600 13px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        text-align: center;
-    }
-    .${MEDIA_VIEWER_OVERLAY_CLASS} .dm-image-viewer-spinner {
-        width: 28px;
-        height: 28px;
-        border: 3px solid rgba(255, 255, 255, 0.2);
-        border-top-color: #e25bff;
-        border-right-color: #6d7cff;
-        border-radius: 50%;
-        animation: dm-image-viewer-spin 700ms linear infinite;
-    }
-    .${MEDIA_VIEWER_OVERLAY_CLASS}[data-state="error"] .dm-image-viewer-spinner {
-        display: none;
-    }
-    @keyframes dm-image-viewer-spin {
-        to { transform: rotate(360deg); }
-    }
-`;
 
 // Discord can dispatch events from a different DOM realm, especially from
 // the fullscreen media viewer. Cross-realm instanceof checks are unreliable.
@@ -100,135 +43,23 @@ function domElementFromTarget(target: EventTarget | null): Element | null {
     return (target as { nodeType?: unknown }).nodeType === 1 ? target as Element : null;
 }
 
-function isImageElement(value: Element | null): value is HTMLImageElement {
-    return value?.tagName?.toLowerCase() === "img";
-}
-
-function mediaElementIsReady(element: HTMLImageElement | HTMLVideoElement) {
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 1 || rect.height <= 1) return false;
-
-    if (element instanceof HTMLImageElement) {
-        return element.complete && element.naturalWidth > 0;
-    }
-
-    return element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
-}
-
-function mediaElementFailed(element: HTMLImageElement | HTMLVideoElement) {
-    if (element instanceof HTMLImageElement) {
-        return element.complete && element.naturalWidth === 0 && Boolean(element.currentSrc || element.src);
-    }
-
-    return Boolean(element.error);
-}
-
-function isMediaViewerRoot(element: Element) {
-    if (!(element instanceof HTMLElement)) return false;
-    if (element.matches('[class*="mediaViewer" i], [class*="imageModal" i]')) return true;
-
-    // Keep generic dialogs untouched. Profile popouts and settings dialogs can
-    // also contain images, but Discord's native viewer is explicitly labeled.
-    const label = `${element.getAttribute("aria-label") ?? ""} ${element.textContent?.slice(0, 160) ?? ""}`;
-    if (/media viewer|image viewer/i.test(label) && Boolean(element.querySelector("img, video"))) return true;
-
-    // Some Discord builds expose only a generic dialog role while the viewer
-    // is entering. A close control plus a real media node is specific enough
-    // to distinguish it from profile popouts and settings surfaces.
-    const hasMedia = Boolean(element.querySelector("img, video"));
-    const hasCloseControl = Array.from(element.querySelectorAll("button, [role='button']"))
-        .some(control => /close/i.test(`${control.getAttribute("aria-label") ?? ""} ${control.textContent ?? ""}`));
-    return hasMedia && hasCloseControl;
-}
-
-function ensureMediaViewerOverlay(root: HTMLElement) {
-    let overlay = root.querySelector<HTMLElement>(`.${MEDIA_VIEWER_OVERLAY_CLASS}`);
-    if (overlay) return overlay;
-
-    overlay = document.createElement("div");
-    overlay.className = MEDIA_VIEWER_OVERLAY_CLASS;
-    overlay.setAttribute("role", "status");
-    overlay.setAttribute("aria-live", "polite");
-    overlay.innerHTML = `
-        <div class="dm-image-viewer-load-card">
-            <span class="dm-image-viewer-spinner" aria-hidden="true"></span>
-            <span class="dm-image-viewer-load-label">Loading image...</span>
-        </div>
-    `;
-    root.appendChild(overlay);
-    return overlay;
-}
-
-function refreshMediaViewerState() {
-    mediaViewerRefreshScheduled = false;
-    const roots = Array.from(document.querySelectorAll<HTMLElement>(MEDIA_VIEWER_SELECTOR)).filter(isMediaViewerRoot);
-
-    for (const root of roots) {
-        const media = Array.from(root.querySelectorAll<HTMLImageElement | HTMLVideoElement>("img, video"));
-        if (media.length === 0) continue;
-
-        const ready = media.some(mediaElementIsReady);
-        const failed = !ready && media.every(mediaElementFailed);
-        const state = failed ? "error" : ready ? "ready" : "loading";
-        const overlay = ensureMediaViewerOverlay(root);
-        overlay.dataset.state = state;
-
-        const label = overlay.querySelector<HTMLElement>(".dm-image-viewer-load-label");
-        if (label) label.textContent = failed ? "Image could not be loaded" : "Loading image...";
-    }
-}
-
-function scheduleMediaViewerRefresh() {
-    if (mediaViewerRefreshScheduled) return;
-    mediaViewerRefreshScheduled = true;
-    requestAnimationFrame(refreshMediaViewerState);
-}
-
-function startMediaViewerLoadingState() {
-    mediaViewerStyle?.remove();
-    mediaViewerStyle = createAndAppendStyle(MEDIA_VIEWER_CSS);
-    mediaViewerObserver?.disconnect();
-    mediaViewerObserver = new MutationObserver(scheduleMediaViewerRefresh);
-    mediaViewerObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["src", "poster", "aria-label"]
-    });
-    mediaViewerRefreshTimer = window.setInterval(scheduleMediaViewerRefresh, 250);
-    scheduleMediaViewerRefresh();
-}
-
-function stopMediaViewerLoadingState() {
-    mediaViewerObserver?.disconnect();
-    mediaViewerObserver = null;
-    if (mediaViewerRefreshTimer !== null) window.clearInterval(mediaViewerRefreshTimer);
-    mediaViewerRefreshTimer = null;
-    mediaViewerRefreshScheduled = false;
-    document.querySelectorAll(`.${MEDIA_VIEWER_OVERLAY_CLASS}`).forEach(node => node.remove());
-    mediaViewerStyle?.remove();
-    mediaViewerStyle = null;
-}
-
 function imageFromTarget(target: EventTarget | null): HTMLImageElement | null {
     const element = domElementFromTarget(target);
     if (!element) return null;
-    if (isImageElement(element)) return element;
+    if (element.tagName.toLowerCase() === "img") return element as HTMLImageElement;
 
     const ancestorImage = element.closest("img");
-    if (isImageElement(ancestorImage)) return ancestorImage;
+    if (ancestorImage) return ancestorImage as HTMLImageElement;
 
     // Attachment previews can put an invisible original-link anchor over the
     // placeholder image. Resolve the image from the same Discord wrapper.
     const wrapper = element.closest<HTMLElement>("[class*='imageWrapper' i]");
     const wrapperImage = wrapper?.querySelector("img");
-    if (isImageElement(wrapperImage)) return wrapperImage;
+    if (wrapperImage) return wrapperImage as HTMLImageElement;
 
     // The fullscreen viewer may deliver the event to a media container.
     const descendants = element.querySelectorAll("img");
-    return descendants.length === 1 && isImageElement(descendants[0])
-        ? descendants[0] as HTMLImageElement
-        : null;
+    return descendants.length === 1 ? descendants[0] as HTMLImageElement : null;
 }
 
 function isDiscordAttachmentUrl(value: string): string | null {
@@ -278,49 +109,38 @@ function attachmentUrlFromTarget(target: EventTarget | null): string | null {
     return null;
 }
 
-function imageFromContextPoint(event: MouseEvent): HTMLImageElement | null {
-    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null;
-
-    // The Vencord image zoom surface intentionally uses pointer-events:none on
-    // its full-screen <img>. Discord can also leave an opacity:0 carousel layer
-    // above it. In that state event.target is the overlay, even though the
-    // visible image is still the attachment the user right-clicked.
-    const candidates = Array.from(document.querySelectorAll<HTMLImageElement>("img"))
-        .filter(image => {
-            const rect = image.getBoundingClientRect();
-            const style = getComputedStyle(image);
-            if (rect.width <= 1 || rect.height <= 1) return false;
-            if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
-            if (event.clientX < rect.left || event.clientX > rect.right) return false;
-            if (event.clientY < rect.top || event.clientY > rect.bottom) return false;
-
-            return [image.currentSrc, image.src, image.getAttribute("data-src")]
-                .some(candidate => Boolean(candidate && isDiscordAttachmentUrl(candidate)));
-        });
-
-    return candidates.find(image => /vc-imgzoom-image/i.test(image.className)) ?? candidates[0] ?? null;
+function isMessageSurfaceTarget(target: EventTarget | null): boolean {
+    const element = domElementFromTarget(target);
+    return !!element?.closest(MESSAGE_SURFACE_SELECTOR);
 }
 
-function attachmentUrlFromContextEvent(event: MouseEvent): string | null {
-    const directUrl = attachmentUrlFromTarget(event.target);
-    if (directUrl) return directUrl;
+function attachmentUrlFromContextProps(props: any): string | null {
+    const image = imageFromTarget(props?.target);
+    const candidates = [
+        props?.itemHref,
+        props?.itemSrc,
+        props?.src,
+        image?.currentSrc,
+        image?.src,
+        ...(props?.message?.attachments?.length === 1
+            ? [props.message.attachments[0].url, props.message.attachments[0].proxy_url]
+            : [])
+    ];
 
-    const pointImage = imageFromContextPoint(event);
-    return pointImage ? attachmentUrlFromTarget(pointImage) : null;
+    for (const candidate of candidates) {
+        if (typeof candidate !== "string") continue;
+        const url = isDiscordAttachmentUrl(candidate);
+        if (url) return url;
+    }
+
+    return null;
 }
 
-function imageMenu(url: string, actions: ImageMenuActions) {
-    const MenuComponent = (Menu as any)?.Menu;
+function imageMenuItems(url: string, actions: ImageMenuActions) {
     const MenuItem = (Menu as any)?.MenuItem;
-    if (!MenuComponent || !MenuItem) throw new Error("Discord image menu components are unavailable");
+    if (!MenuItem) return [];
 
-    return React.createElement(
-        MenuComponent,
-        {
-            navId: "dm-image-context-safe",
-            onClose: ContextMenuApi.closeContextMenu,
-            "aria-label": "Image actions"
-        },
+    return [
         React.createElement(MenuItem, {
             id: "dm-copy-image",
             label: "Copy Image",
@@ -336,13 +156,28 @@ function imageMenu(url: string, actions: ImageMenuActions) {
             label: "Save Image As...",
             action: () => void actions.saveImage(url)
         })
+    ];
+}
+
+function imageMenu(url: string, actions: ImageMenuActions) {
+    const MenuComponent = (Menu as any)?.Menu;
+    if (!MenuComponent || !(Menu as any)?.MenuItem) throw new Error("Discord image menu components are unavailable");
+
+    return React.createElement(
+        MenuComponent,
+        {
+            navId: "dm-image-context-safe",
+            onClose: ContextMenuApi.closeContextMenu,
+            "aria-label": "Image actions"
+        },
+        ...imageMenuItems(url, actions)
     );
 }
 
 async function normalizeImageToPng(imageData: Blob): Promise<Blob> {
-    // Discord's CDN can return a browser-decodable image with an inaccurate or
-    // non-PNG MIME header. Electron's nativeImage decoder is stricter. Decode
-    // through Chromium first, then hand the main process a deterministic PNG.
+    // Discord's CDN can return WebP/AVIF or a browser-decodable image with an
+    // inaccurate MIME header. Chromium decodes it first, then we hand the
+    // native bridge a deterministic image/png payload.
     const bitmap = await createImageBitmap(imageData);
     try {
         const canvas = document.createElement("canvas");
@@ -360,16 +195,13 @@ async function normalizeImageToPng(imageData: Blob): Promise<Blob> {
 }
 
 async function copyImage(url: string) {
-    // Fetch and normalize in the renderer first. This keeps the path reliable
-    // when the user tabs away immediately after clicking Copy Image and avoids
-    // asking Electron's stricter native decoder to interpret WebP/AVIF or a
-    // mislabeled CDN response.
     const nativeClipboards = [
         (globalThis as any).VesktopNative?.clipboard,
         (globalThis as any).DiscordNative?.clipboard
     ];
     let nativeClipboardError: unknown;
     let imageData: Blob;
+
     try {
         const response = await fetch(url, { cache: "no-store" });
         if (!response.ok) throw new Error(`Image request failed (${response.status})`);
@@ -377,10 +209,8 @@ async function copyImage(url: string) {
         if (!downloadedImage || downloadedImage.size === 0) throw new Error("Image response was empty");
         imageData = await normalizeImageToPng(downloadedImage);
     } catch (rendererError) {
-        // Keep a compatibility fallback for environments where the renderer
-        // cannot fetch a CDN attachment because of a transient/CORS failure.
-        // It is deliberately last: the normalized PNG path is the reliable
-        // path for Discord's modern image formats.
+        // If renderer fetch fails, let the native bridge fetch the validated
+        // attachment URL in the main process as a compatibility fallback.
         for (const nativeClipboard of nativeClipboards) {
             if (typeof nativeClipboard?.copyImage !== "function") continue;
             try {
@@ -398,16 +228,14 @@ async function copyImage(url: string) {
               : new Error("Image normalization failed");
     }
 
-    // Prefer Discord/Vesktop's native bridge so the result is a real image
-    // on the OS clipboard, not merely a copied URL.
+    // Prefer the Electron bridge so the result is a real OS bitmap, not a URL
+    // or a renderer-only clipboard flavor.
     for (const nativeClipboard of nativeClipboards) {
         if (typeof nativeClipboard?.copyImage !== "function") continue;
         try {
             await nativeClipboard.copyImage(new Uint8Array(await imageData.arrayBuffer()), url);
             return;
         } catch (error) {
-            // A stale preload bridge should not make Copy Image silently turn
-            // into Copy Image Link. Try the browser image clipboard next.
             nativeClipboardError = error;
             console.warn("[Discordmaxxer] Native image clipboard bridge failed", error);
         }
@@ -431,20 +259,37 @@ async function saveImage(url: string) {
     saveFile(new File([data], name, { type: data.type }));
 }
 
+const messageContextMenuPatch: NavContextMenuPatchCallback = (children, props) => {
+    const actions = imageMenuActions;
+    const url = attachmentUrlFromContextProps(props);
+    if (!actions || !url) return;
+
+    const group = findGroupChildrenByChildId(["copy-link", "copy-text"], children) ?? children;
+    if (group.some(child => child?.props?.id === "dm-copy-image")) return;
+
+    group.push(<Menu.MenuSeparator key="dm-image-context-separator" />, ...imageMenuItems(url, actions));
+};
+
 export default definePlugin({
     name: "DMImageContext",
     description: "Restores a safe native-style Copy Image menu for Discord attachments without replacing message menus.",
+    authors: [{ name: "Diggy", id: 0n }],
     tags: ["Utility"],
-    authors: [Devs.Ven],
     hidden: true,
     required: true,
+
+    contextMenus: {
+        // Keep Discord's full message menu authoritative for inline attachments
+        // and add image actions into that menu instead of replacing it.
+        message: messageContextMenuPatch
+    },
 
     start() {
         if (imageContextMenuHandler) {
             window.removeEventListener("contextmenu", imageContextMenuHandler, true);
         }
 
-        const actions: ImageMenuActions = {
+        imageMenuActions = {
             copyImage: async url => {
                 try {
                     await copyImage(url);
@@ -467,23 +312,28 @@ export default definePlugin({
         };
 
         imageContextMenuHandler = event => {
-            const url = attachmentUrlFromContextEvent(event);
+            // A message attachment must reach Discord's message route so its
+            // normal actions (Reply, Edit, Delete, etc.) remain available.
+            // The image-only route is reserved for the standalone/lightbox
+            // viewer, which has no message context menu of its own.
+            if (isMessageSurfaceTarget(event.target)) return;
+
+            const url = attachmentUrlFromTarget(event.target);
             if (!url) return;
 
             // Capture before Discord's own window handler. This event is only
             // claimed for attachment images; message replies and reactions
-            // continue through Discord's native route unchanged.
+            // continue through Discord's normal route unchanged.
             event.preventDefault();
             event.stopImmediatePropagation();
             try {
-                ContextMenuApi.openContextMenu(event as any, () => imageMenu(url, actions));
+                ContextMenuApi.openContextMenu(event as any, () => imageMenu(url, imageMenuActions!));
             } catch (error) {
                 console.error("[Discordmaxxer] safe image menu failed to open", error);
             }
         };
 
         window.addEventListener("contextmenu", imageContextMenuHandler, true);
-        startMediaViewerLoadingState();
     },
 
     stop() {
@@ -491,6 +341,6 @@ export default definePlugin({
             window.removeEventListener("contextmenu", imageContextMenuHandler, true);
         }
         imageContextMenuHandler = null;
-        stopMediaViewerLoadingState();
+        imageMenuActions = null;
     }
 });
