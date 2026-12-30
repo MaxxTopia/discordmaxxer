@@ -8165,3 +8165,42 @@ Release/proof boundary:
   perform the owed account-popout and inline/lightbox bitmap-paste acceptance
   checks. No further source change is indicated by the completed build and
   release gates.
+
+## 2026-12-30 - v0.7.175 image-message menu correction published
+
+- **Trigger and root cause**: `v0.7.174` had already shipped, but its native
+  message-menu hardening allowlist excluded `DMImageContext`. Right-clicking an
+  image therefore opened only Chromium's image menu instead of Discord's normal
+  message menu with additive image actions.
+- **Fix**: `overlay-scripts/rebrand-vencord.mjs` now permits the explicitly
+  additive `DMImageContext` patch alongside `MessageLogger` and
+  `WebContextMenus`; `overlay-scripts/verify-build.mjs` asserts that exact
+  allowlist and route. The release is version `0.7.175` and documents the
+  image-menu, Quest-hiding, and Playlistmaxxing widget-skin behavior.
+- **Verification**: `git diff --check`, strict pinned overlay, build, verifier,
+  `pnpm test`, and Windows packaging passed. Fresh CI clean-source overlay and
+  release packaging passed. The packaged candidate reached renderer-ready;
+  its image menu showed normal message actions plus `Copy Image`, `Copy Image
+  Link`, and `Save Image As...`. `Copy Image` produced a real Windows bitmap
+  clipboard with PNG and bitmap formats. An own-message menu separately showed
+  `Edit Message`, `Reply`, `Forward`, `Copy Text`, `Delete Message`, and the
+  other normal actions. Playlistmaxxing's widget skin remained visible.
+- **Release state**: commit `3176cb9a4804c9b0be0522e0181a8154f9b32848` and tag
+  `v0.7.175` were pushed. GitHub release run `52861507406` completed
+  successfully with the x64/ARM64 ZIPs, NSIS installer, blockmap, and
+  `latest.yml`; the public manifest reports `0.7.175`. The canonical dirty
+  worktree remains untouched.
+- **Website state**: release-sync with `publish_changelog=true` completed,
+  followed by successful Cloudflare Pages deploy run `52862626851`. Live
+  `/updates/`, `/rss.xml`, and `/discordmaxxer/` return 200 and expose
+  `0.7.175`; the product page exposes the release link.
+- **Discord state**: the approved release note was posted to channel
+  `1539778536838004848` as message `1587977219639083150`. Read-back confirmed
+  the notification-suppression bit (`flags & 4096`) and no mentions. Discord's
+  additional link-warning bit makes the stored flags value `5120`.
+- **Remaining gate**: installed-client adoption and Diggy's final live-client
+  right-click test remain unverified. The candidate was left open for testing;
+  do not treat candidate proof as installed-client proof.
+- **Best next step**: update/relaunch the installed client from public
+  `v0.7.175` and confirm image actions, normal own-message actions, and the
+  Playlistmaxxing widget skin in the live client.
