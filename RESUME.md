@@ -8204,3 +8204,47 @@ Release/proof boundary:
 - **Best next step**: update/relaunch the installed client from public
   `v0.7.175` and confirm image actions, normal own-message actions, and the
   Playlistmaxxing widget skin in the live client.
+
+## 2026-12-30 - v0.7.176 image-action reliability maintenance
+
+- **Scope**: fix the remaining image interaction regressions without replacing
+  Discord's native message menu. Inline attachments keep the full native menu
+  (including own-message Edit/Delete), while the opened image viewer now gets
+  the same `Copy Image`, `Copy Image Link`, and `Save Image As...` actions.
+- **Source fixes**: `plugins/DMImageContext/index.tsx` recognizes the
+  standalone viewer, resolves the visible Discord CDN attachment at the
+  pointer location, accepts attachment URLs from both inline-menu props and
+  nested message data, primes the PNG conversion when the menu opens, and
+  deduplicates an in-flight copy request. Successful copy and save operations
+  now use the shared success toast path, yielding the normal green completion
+  feedback (`Image copied` / `Image saved`).
+- **Release note**: `docs/releases/v0.7.176.md` describes the user-facing
+  behavior neutrally. No further message was posted to Discord `#updates` for
+  this release after Diggy withdrew that destination. The durable rule for any
+  future explicitly authorized `#updates` post is recorded at
+  `C:\Users\Diggy\.codex\memories\extensions\ad_hoc\notes\2026-12-30T17-10-39-discord-updates-card-format.md`.
+- **Verification so far**: strict pinned overlay, `pnpm verify:build`,
+  `pnpm test`, `pnpm build`, `pnpm package:dir`, packaged candidate startup,
+  runtime `validate-all.mjs --skip badge`, and `pnpm package:win` passed. The
+  candidate startup log reports `renderer-ready` for version `0.7.176`. The
+  Windows artifacts are `dist\\Discordmaxxer-0.7.176-win.zip`,
+  `dist\\Discordmaxxer-0.7.176-arm64-win.zip`, and
+  `dist\\Discordmaxxer-Setup-0.7.176.exe` with its blockmap and updater
+  manifest. Builder warnings remain unchanged: unsigned output and missing
+  optional `@vencord/venmic`.
+- **Release state**: source changes and the release note are ready to commit;
+  GitHub publication, public updater-manifest verification, and website
+  release-sync are still outstanding. The canonical dirty worktree remains
+  untouched.
+- **Known gate**: the packaged candidate's CUA accessibility handle became
+  unavailable before a fresh visual right-click matrix could be captured. The
+  runtime validator and build/source gates passed, but do not call that a
+  replacement for Diggy's final installed-client test. The remaining user
+  acceptance is: right-click an inline image from self and another user, open
+  the image and right-click it, click `Copy Image` once and paste immediately,
+  and click `Save Image As...` once while confirming the green `Image saved`
+  feedback.
+- **Best next step**: commit only the five intended release and continuity files, push
+  `main` and tag `v0.7.176`, verify GitHub Actions and the public manifest,
+  dispatch the existing website release-sync, and leave Discord `#updates`
+  unchanged.

@@ -178,7 +178,7 @@ if (!existsSync(overlaySourceRoot)) {
 
     const pluginImageNormalizationMarkers = [
         "async function normalizeImageToPng(imageData: Blob): Promise<Blob>",
-        "imageData = await normalizeImageToPng(downloadedImage)",
+        "return normalizeImageToPng(downloadedImage)",
         'fetch(url, { cache: "no-store" })'
     ];
     const missingPluginImageNormalizationMarkers = pluginImageNormalizationMarkers.filter(marker => !dmImageContextSource.includes(marker));
@@ -192,8 +192,14 @@ if (!existsSync(overlaySourceRoot)) {
         'name: "DMImageContext"',
         "required: true",
         'window.addEventListener("contextmenu", imageContextMenuHandler, true)',
+        "STANDALONE_IMAGE_VIEWER_SELECTOR",
+        "imageFromContextPoint",
+        "normalizedImageForClipboard",
+        "copyImagePromises",
         'id: "dm-copy-image"',
         'label: "Copy Image"',
+        'message: "Image copied"',
+        'message: "Image saved"',
         "ContextMenuApi.openContextMenu",
         "nativeClipboard.copyImage"
     ];

@@ -35,12 +35,58 @@ const MESSAGE_SURFACE_SELECTOR = [
     "[id^='chat-messages-']",
     "[data-message-id]"
 ].join(",");
+const STANDALONE_IMAGE_VIEWER_SELECTOR = [
+    "[role='dialog']",
+    "[class*='mediaViewer' i]",
+    "[class*='imageModal' i]",
+    "[class*='imageViewer' i]",
+    "[class*='lightbox' i]"
+].join(",");
+const IMAGE_CACHE_TTL_MS = 30_000;
+const normalizedImagePromises = new Map<string, Promise<Blob>>();
+const copyImagePromises = new Map<string, Promise<void>>();
 
 // Discord can dispatch events from a different DOM realm, especially from
 // the fullscreen media viewer. Cross-realm instanceof checks are unreliable.
 function domElementFromTarget(target: EventTarget | null): Element | null {
     if (!target || typeof target !== "object") return null;
     return (target as { nodeType?: unknown }).nodeType === 1 ? target as Element : null;
+}
+
+function isVisibleElement(element: Element): boolean {
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return false;
+    const style = getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+}
+
+function isStandaloneImageViewerRoot(element: Element | null): boolean {
+    if (!element) return false;
+    if (element.matches("[class*='mediaViewer' i], [class*='imageModal' i], [class*='imageViewer' i], [class*='lightbox' i]")) {
+        return true;
+    }
+
+    // Discord's current viewer exposes a generic dialog role. Require both
+    // media and a close control so profile/settings dialogs remain untouched.
+    if (element.getAttribute("role") !== "dialog" || !element.querySelector("img, video")) return false;
+    return Array.from(element.querySelectorAll("button, [role='button']")).some(control =>
+        /close|exit/i.test(`${control.getAttribute("aria-label") ?? ""} ${control.textContent ?? ""}`)
+    );
+}
+
+function standaloneImageViewerRootFromTarget(target: EventTarget | null): Element | null {
+    let element = domElementFromTarget(target);
+    while (element) {
+        if (element.matches(STANDALONE_IMAGE_VIEWER_SELECTOR) && isStandaloneImageViewerRoot(element)) return element;
+        element = element.parentElement;
+    }
+    return null;
+}
+
+function hasOpenStandaloneImageViewer(): boolean {
+    return Array.from(document.querySelectorAll(STANDALONE_IMAGE_VIEWER_SELECTOR)).some(element =>
+        isStandaloneImageViewerRoot(element) && isVisibleElement(element)
+    );
 }
 
 function imageFromTarget(target: EventTarget | null): HTMLImageElement | null {
@@ -77,6 +123,26 @@ function isDiscordAttachmentUrl(value: string): string | null {
     }
 }
 
+function imageFromContextPoint(event: MouseEvent): HTMLImageElement | null {
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null;
+
+    // Discord's zoom image can use pointer-events:none while an opacity-zero
+    // carousel layer receives the event. Resolve the visible attachment at the
+    // actual pointer location instead of trusting event.target alone.
+    const candidates = Array.from(document.querySelectorAll<HTMLImageElement>("img"))
+        .filter(image => {
+            if (!isVisibleElement(image)) return false;
+            const rect = image.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right) return false;
+            if (event.clientY < rect.top || event.clientY > rect.bottom) return false;
+
+            return [image.currentSrc, image.src, image.getAttribute("data-src")]
+                .some(candidate => Boolean(candidate && isDiscordAttachmentUrl(candidate)));
+        });
+
+    return candidates.find(image => /vc-imgzoom-image/i.test(image.className)) ?? candidates[0] ?? null;
+}
+
 function attachmentUrlFromTarget(target: EventTarget | null): string | null {
     const element = domElementFromTarget(target);
     const image = imageFromTarget(target);
@@ -111,15 +177,26 @@ function attachmentUrlFromTarget(target: EventTarget | null): string | null {
 
 function isMessageSurfaceTarget(target: EventTarget | null): boolean {
     const element = domElementFromTarget(target);
+    if (standaloneImageViewerRootFromTarget(target)) return false;
     return !!element?.closest(MESSAGE_SURFACE_SELECTOR);
 }
 
 function attachmentUrlFromContextProps(props: any): string | null {
+    const targetUrl = attachmentUrlFromTarget(props?.target);
+    if (targetUrl) return targetUrl;
+
     const image = imageFromTarget(props?.target);
     const candidates = [
         props?.itemHref,
         props?.itemSrc,
+        props?.href,
+        props?.url,
         props?.src,
+        props?.item?.href,
+        props?.item?.src,
+        props?.item?.url,
+        props?.attachment?.url,
+        props?.attachment?.proxy_url,
         image?.currentSrc,
         image?.src,
         ...(props?.message?.attachments?.length === 1
@@ -194,7 +271,33 @@ async function normalizeImageToPng(imageData: Blob): Promise<Blob> {
     }
 }
 
-async function copyImage(url: string) {
+function normalizedImageForClipboard(url: string): Promise<Blob> {
+    const existing = normalizedImagePromises.get(url);
+    if (existing) return existing;
+
+    const promise = (async () => {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+        const downloadedImage = await response.blob();
+        if (!downloadedImage || downloadedImage.size === 0) throw new Error("Image response was empty");
+        return normalizeImageToPng(downloadedImage);
+    })();
+
+    normalizedImagePromises.set(url, promise);
+    promise.catch(() => {
+        if (normalizedImagePromises.get(url) === promise) normalizedImagePromises.delete(url);
+    });
+    window.setTimeout(() => {
+        if (normalizedImagePromises.get(url) === promise) normalizedImagePromises.delete(url);
+    }, IMAGE_CACHE_TTL_MS);
+    return promise;
+}
+
+function primeImageForClipboard(url: string) {
+    void normalizedImageForClipboard(url).catch(() => {});
+}
+
+async function copyImageToClipboard(url: string) {
     const nativeClipboards = [
         (globalThis as any).VesktopNative?.clipboard,
         (globalThis as any).DiscordNative?.clipboard
@@ -203,11 +306,7 @@ async function copyImage(url: string) {
     let imageData: Blob;
 
     try {
-        const response = await fetch(url, { cache: "no-store" });
-        if (!response.ok) throw new Error(`Image request failed (${response.status})`);
-        const downloadedImage = await response.blob();
-        if (!downloadedImage || downloadedImage.size === 0) throw new Error("Image response was empty");
-        imageData = await normalizeImageToPng(downloadedImage);
+        imageData = await normalizedImageForClipboard(url);
     } catch (rendererError) {
         // If renderer fetch fails, let the native bridge fetch the validated
         // attachment URL in the main process as a compatibility fallback.
@@ -251,6 +350,19 @@ async function copyImage(url: string) {
         : new Error("No image clipboard bridge is available");
 }
 
+async function copyImage(url: string) {
+    const existing = copyImagePromises.get(url);
+    if (existing) return existing;
+
+    const promise = copyImageToClipboard(url);
+    copyImagePromises.set(url, promise);
+    try {
+        await promise;
+    } finally {
+        if (copyImagePromises.get(url) === promise) copyImagePromises.delete(url);
+    }
+}
+
 async function saveImage(url: string) {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Image request failed (${response.status})`);
@@ -263,6 +375,8 @@ const messageContextMenuPatch: NavContextMenuPatchCallback = (children, props) =
     const actions = imageMenuActions;
     const url = attachmentUrlFromContextProps(props);
     if (!actions || !url) return;
+
+    primeImageForClipboard(url);
 
     const group = findGroupChildrenByChildId(["copy-link", "copy-text"], children) ?? children;
     if (group.some(child => child?.props?.id === "dm-copy-image")) return;
@@ -293,6 +407,12 @@ export default definePlugin({
             copyImage: async url => {
                 try {
                     await copyImage(url);
+                    Toasts.show({
+                        message: "Image copied",
+                        id: Toasts.genId(),
+                        type: Toasts.Type.SUCCESS,
+                        options: { duration: 1800 }
+                    });
                 } catch (error) {
                     console.error("[Discordmaxxer] Copy Image failed; no image was copied", error);
                     Toasts.show({
@@ -305,6 +425,12 @@ export default definePlugin({
             saveImage: async url => {
                 try {
                     await saveImage(url);
+                    Toasts.show({
+                        message: "Image saved",
+                        id: Toasts.genId(),
+                        type: Toasts.Type.SUCCESS,
+                        options: { duration: 2200 }
+                    });
                 } catch (error) {
                     console.error("[Discordmaxxer] Save Image failed", error);
                 }
@@ -316,10 +442,15 @@ export default definePlugin({
             // normal actions (Reply, Edit, Delete, etc.) remain available.
             // The image-only route is reserved for the standalone/lightbox
             // viewer, which has no message context menu of its own.
-            if (isMessageSurfaceTarget(event.target)) return;
+            const viewerOpen = Boolean(standaloneImageViewerRootFromTarget(event.target)) || hasOpenStandaloneImageViewer();
+            if (!viewerOpen && isMessageSurfaceTarget(event.target)) return;
 
-            const url = attachmentUrlFromTarget(event.target);
+            const url = viewerOpen
+                ? attachmentUrlFromTarget(event.target) ?? attachmentUrlFromTarget(imageFromContextPoint(event))
+                : attachmentUrlFromTarget(event.target);
             if (!url) return;
+
+            primeImageForClipboard(url);
 
             // Capture before Discord's own window handler. This event is only
             // claimed for attachment images; message replies and reactions
