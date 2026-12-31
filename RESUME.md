@@ -8219,9 +8219,8 @@ Release/proof boundary:
   now use the shared success toast path, yielding the normal green completion
   feedback (`Image copied` / `Image saved`).
 - **Release note**: `docs/releases/v0.7.176.md` describes the user-facing
-  behavior neutrally. No further message was posted to Discord `#updates` for
-  this release after Diggy withdrew that destination. The durable rule for any
-  future explicitly authorized `#updates` post is recorded at
+  behavior neutrally. The durable rule for explicitly authorized `#updates`
+  posts is recorded at
   `C:\Users\Diggy\.codex\memories\extensions\ad_hoc\notes\2026-12-30T17-10-39-discord-updates-card-format.md`.
 - **Verification so far**: strict pinned overlay, `pnpm verify:build`,
   `pnpm test`, `pnpm build`, `pnpm package:dir`, packaged candidate startup,
@@ -8232,10 +8231,28 @@ Release/proof boundary:
   `dist\\Discordmaxxer-Setup-0.7.176.exe` with its blockmap and updater
   manifest. Builder warnings remain unchanged: unsigned output and missing
   optional `@vencord/venmic`.
-- **Release state**: source changes and the release note are ready to commit;
-  GitHub publication, public updater-manifest verification, and website
-  release-sync are still outstanding. The canonical dirty worktree remains
-  untouched.
+- **Release state**: commits `f1ef443` and `bd397b1` are on `origin/main`, tag
+  `v0.7.176` points to `bd397b1`, and GitHub release run `52881801544`
+  completed successfully. The public release is available at
+  `https://github.com/MaxxTopia/discordmaxxer/releases/tag/v0.7.176` with the
+  x64/ARM64 ZIPs, NSIS installer, blockmap, and `latest.yml`. The earlier run
+  `52881565573` failed only because the release note lacked the workflow's
+  exact `## Highlights` heading; no public release existed from that attempt,
+  and the replacement run passed all release gates. The automatic Maxxbot
+  failure DM was a stale CI alert, not evidence of a security incident or a
+  currently unavailable release.
+- **Website state**: release-sync workflow `52882761325` completed with
+  `publish_changelog=true`, and Cloudflare Pages deploy `52882798928` passed.
+  Live `/updates/`, `/rss.xml`, and `/discordmaxxer/` all return HTTP 200 and
+  expose `0.7.176`; the RSS entry title is present.
+- **Discord state**: after the latest explicit authorization, one corrected
+  product card was posted to `#updates` (channel `1539778536838004848`) as
+  message `1588015385901539482`. It uses the Discordmaxxer logo, product
+  color, version, concise image-action summary, footer/date, empty mentions,
+  and stored flags `5120` (`4096` notification suppression plus Discord's
+  automatic link-warning bit). A temporary first draft was deleted after
+  read-back caught a missing suppression field; no unsilent draft remains.
+  The final message was read back successfully.
 - **Known gate**: the packaged candidate's CUA accessibility handle became
   unavailable before a fresh visual right-click matrix could be captured. The
   runtime validator and build/source gates passed, but do not call that a
@@ -8244,7 +8261,7 @@ Release/proof boundary:
   the image and right-click it, click `Copy Image` once and paste immediately,
   and click `Save Image As...` once while confirming the green `Image saved`
   feedback.
-- **Best next step**: commit only the five intended release and continuity files, push
-  `main` and tag `v0.7.176`, verify GitHub Actions and the public manifest,
-  dispatch the existing website release-sync, and leave Discord `#updates`
-  unchanged.
+- **Best next step**: Diggy should update/relaunch the installed client from
+  public `v0.7.176` and perform the owed live-client acceptance checks. No
+  further source, website, or Discord change is indicated by the completed
+  release gates.
